@@ -890,11 +890,16 @@ function RiderPortalPage() {
           {/* MANUAL LOGIN FORM */}
           <form onSubmit={handleLoginRider} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Emel Rider</label>
+              <label htmlFor="rider-login-email" className="text-xs font-bold text-slate-700">Emel Rider</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-login-email"
+                  name="email"
                   type="email"
+                  autoComplete="username"
+                  spellCheck={false}
+                  required
                   placeholder="rider@warungjnj.online"
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
@@ -904,11 +909,15 @@ function RiderPortalPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">Kata Laluan</label>
+              <label htmlFor="rider-login-password" className="text-xs font-bold text-slate-700">Kata Laluan</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-login-password"
+                  name="password"
                   type="password"
+                  autoComplete="current-password"
+                  required
                   placeholder="••••••••"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
