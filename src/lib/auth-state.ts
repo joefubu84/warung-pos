@@ -118,10 +118,7 @@ export function clearStaffPinSession(): void {
 }
 
 export function createAuthState(): AuthState {
-  let markInitialized: (() => void) | undefined;
-  const initialized = new Promise<void>((resolve) => {
-    markInitialized = resolve;
-  });
+  const { promise: initialized, resolve: markInitialized } = Promise.withResolvers<void>();
 
   const isServer = typeof window === 'undefined';
   const initialPinSession = getStaffPinSession();
@@ -138,8 +135,7 @@ export function createAuthState(): AuthState {
 
       if (!auth.authInitialized) {
         auth.authInitialized = true;
-        markInitialized?.();
-        markInitialized = undefined;
+        markInitialized();
       }
     });
 
@@ -150,8 +146,7 @@ export function createAuthState(): AuthState {
           auth.session = getStaffPinSession();
         }
         auth.authInitialized = true;
-        markInitialized?.();
-        markInitialized = undefined;
+        markInitialized();
       }
     }, 200);
   }

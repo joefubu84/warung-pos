@@ -324,13 +324,17 @@ function AuthPage() {
 
             {/* PIN Input Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">
+              <label htmlFor="staff-pin-input" className="text-xs font-bold text-slate-700">
                 {selectedStaff ? `Masukkan PIN Untuk ${selectedStaff.name}` : 'Masukkan PIN Pantas (4-6 Digit)'}
               </label>
               <div className="relative">
                 <KeyRound className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="staff-pin-input"
+                  name="staff_pin"
                   type={showPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value.replace(/\D/g, ''))}
@@ -363,13 +367,17 @@ function AuthPage() {
         {loginMode === 'email' && (
           <form onSubmit={handleLogin} className="space-y-4 animate-in fade-in">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">
+              <label htmlFor="staff-login-email" className="text-xs font-bold text-slate-700">
                 Emel Staf / Admin
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="staff-login-email"
+                  name="email"
                   type="email"
+                  autoComplete="username"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="nama@warungjnj.online"
@@ -380,13 +388,16 @@ function AuthPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-700">
+              <label htmlFor="staff-login-password" className="text-xs font-bold text-slate-700">
                 Kata Laluan (Password)
               </label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="staff-login-password"
+                  name="password"
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"

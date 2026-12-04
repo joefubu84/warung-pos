@@ -159,13 +159,13 @@ export function getCallWaiterReasons(): CallWaiterReason[] {
 
 export function saveCallWaiterReasonsLocally(reasons: CallWaiterReason[]) {
   if (typeof localStorage === 'undefined') return;
-  const sorted = [...reasons].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const sorted = reasons.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0));
   localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
   window.dispatchEvent(new CustomEvent('warung_call_waiter_reasons_updated', { detail: sorted }));
 }
 
 export async function syncCallWaiterReasonsToSupabase(reasons: CallWaiterReason[]) {
-  const sorted = [...reasons].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const sorted = reasons.toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0));
   saveCallWaiterReasonsLocally(sorted);
 
   let success = false;

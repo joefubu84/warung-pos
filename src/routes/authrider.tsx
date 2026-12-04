@@ -280,11 +280,14 @@ function AuthRiderPage() {
         ) : (
           <form onSubmit={handleRegister} className="space-y-3.5">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Nama Penuh Rider</label>
+              <label htmlFor="rider-reg-name" className="text-xs font-bold text-slate-300">Nama Penuh Rider</label>
               <div className="relative">
                 <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-reg-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   placeholder="Contoh: Mohd Ali"
                   value={regName}
                   onChange={(e) => setRegName(e.target.value)}
@@ -295,11 +298,14 @@ function AuthRiderPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Nombor Telefon (WhatsApp)</label>
+              <label htmlFor="rider-reg-phone" className="text-xs font-bold text-slate-300">Nombor Telefon (WhatsApp)</label>
               <div className="relative">
                 <Phone className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-reg-phone"
+                  name="phone"
                   type="tel"
+                  autoComplete="tel"
                   placeholder="Contoh: 0123456789"
                   value={regPhone}
                   onChange={(e) => setRegPhone(e.target.value)}
@@ -310,11 +316,14 @@ function AuthRiderPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">No. Plat Kenderaan (Pilihan)</label>
+              <label htmlFor="rider-reg-plate" className="text-xs font-bold text-slate-300">No. Plat Kenderaan (Pilihan)</label>
               <div className="relative">
                 <Truck className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-reg-plate"
+                  name="vehicle_plate"
                   type="text"
+                  autoComplete="off"
                   placeholder="Contoh: SAB 1234 A"
                   value={regPlate}
                   onChange={(e) => setRegPlate(e.target.value)}
@@ -324,11 +333,15 @@ function AuthRiderPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Emel Akaun</label>
+              <label htmlFor="rider-reg-email" className="text-xs font-bold text-slate-300">Emel Akaun</label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-reg-email"
+                  name="email"
                   type="email"
+                  autoComplete="email"
+                  spellCheck={false}
                   placeholder="ali.rider@gmail.com"
                   value={regEmail}
                   onChange={(e) => setRegEmail(e.target.value)}
@@ -339,11 +352,14 @@ function AuthRiderPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300">Cipta Kata Laluan (Min. 6 Aksara)</label>
+              <label htmlFor="rider-reg-password" className="text-xs font-bold text-slate-300">Cipta Kata Laluan (Min. 6 Aksara)</label>
               <div className="relative">
                 <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <Input
+                  id="rider-reg-password"
+                  name="new_password"
                   type={showRegPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   placeholder="••••••••"
                   value={regPassword}
                   onChange={(e) => setRegPassword(e.target.value)}
