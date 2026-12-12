@@ -166,7 +166,7 @@ export const DEFAULT_STAFF_USERS: StaffUser[] = [
   },
   {
     id: 'staff-cashier-001',
-    name: 'Siti (Staf Kaunter)',
+    name: 'Staff (Staf Kaunter)',
     role: 'cashier',
     email: 'kaunter@warungjnj.com',
     phone: '012-345 6789',
@@ -177,7 +177,7 @@ export const DEFAULT_STAFF_USERS: StaffUser[] = [
   },
   {
     id: 'staff-chef-001',
-    name: 'Chef Mat (Staf Dapur)',
+    name: 'Kitchen (Staf Dapur)',
     role: 'chef',
     email: 'dapur@warungjnj.com',
     phone: '013-987 6543',
