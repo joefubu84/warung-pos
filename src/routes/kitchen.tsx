@@ -302,38 +302,38 @@ const OrderCard = memo(({
                 <div className="flex justify-between items-center text-sm gap-2 pb-2.5 border-b border-slate-200">
                   <div className="flex items-center gap-2 flex-wrap">
                     {/* PLATE NUMBER BADGE */}
-                    <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-sky-100 text-sky-800 border border-sky-200 uppercase tracking-wider font-mono">
+                    <span className="text-sm sm:text-base font-black px-3 py-1.5 rounded-lg bg-sky-100 text-sky-800 border border-sky-200 uppercase tracking-wider font-mono">
                       {order.type === 'dine_in' ? `🍽️ Pinggan #${itemIndex + 1}` : `🥡 Pek #${itemIndex + 1}`}
                       {totalPlates > 1 && <span className="opacity-70 ml-1">({itemIndex + 1}/{totalPlates})</span>}
                     </span>
 
-                    <span className={`font-black text-base ${dishAllDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                    <span className={`font-black text-xl sm:text-2xl leading-snug ${dishAllDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                       {itemName}
                     </span>
 
                     {isNewItem && (
-                      <span className="text-[10px] bg-rose-600 text-white px-2 py-0.5 rounded-md font-black uppercase tracking-wider">
+                      <span className="text-xs bg-rose-600 text-white px-2.5 py-1 rounded-md font-black uppercase tracking-wider">
                         BARU / DIUBAH
                       </span>
                     )}
                     {dishAllDone && (
-                      <span className="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded-md font-bold">
+                      <span className="text-xs bg-emerald-100 text-emerald-800 border border-emerald-300 px-2.5 py-1 rounded-md font-bold">
                         ✓ Siap Dibungkus
                       </span>
                     )}
                     {item.fulfillment_type === 'dine_in' ? (
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-slate-200 text-slate-700 border border-slate-300 font-bold">
+                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-slate-200 text-slate-700 border border-slate-300 font-bold">
                         Makan Sini
                       </span>
                     ) : (
-                      <span className="text-[10px] px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300 font-black uppercase">
+                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 font-black uppercase">
                         BUNGKUS {item.container_size ? `[${item.container_size.toUpperCase()}]` : ''}
                       </span>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className={`font-black text-lg font-mono ${dishAllDone ? 'text-emerald-700' : 'text-amber-700'}`}>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className={`font-black text-2xl sm:text-3xl font-mono px-2.5 py-0.5 rounded-lg ${dishAllDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
                       x{item.quantity}
                     </span>
                     <button
@@ -376,7 +376,7 @@ const OrderCard = memo(({
                           key={comp.key}
                           type="button"
                           onClick={() => toggleComponentCheck(item.id, comp.key)}
-                          className={`px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 border cursor-pointer ${
+                          className={`px-3.5 py-2 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-2 active:scale-95 border cursor-pointer ${
                             isCompChecked
                               ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                               : 'bg-white border-slate-200 hover:border-amber-400 text-slate-700 shadow-xs'
@@ -1051,7 +1051,7 @@ function KitchenPage() {
               <Skeleton className="h-9 w-28 rounded-xl" />
             </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="bg-white border border-slate-200/90 p-5 rounded-2xl space-y-4">
                 <div className="flex justify-between items-start">
@@ -1238,7 +1238,7 @@ function KitchenPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {orders.map((order) => (
             <OrderCard
               key={order.id}
