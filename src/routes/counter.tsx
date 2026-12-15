@@ -727,7 +727,7 @@ const addSplitPayment = () => {
   };
 
   if (isLoading) return (
-    <div className="h-screen w-full bg-[#f8fafc] flex flex-col overflow-hidden">
+    <div className="h-screen w-full bg-[#e6ebf0] flex flex-col overflow-hidden">
       <div className="h-16 bg-white border-b border-slate-200/90 px-5 flex justify-between items-center shrink-0">
         <div className="flex items-center gap-3">
           <Skeleton className="w-9 h-9 rounded-full" />
@@ -782,7 +782,7 @@ const addSplitPayment = () => {
   );
 
   return (
-    <div className="h-screen w-full bg-[#f8fafc] text-slate-900 overflow-hidden flex flex-col font-sans selection:bg-orange-500 selection:text-white">
+    <div className="h-screen w-full bg-[#e6ebf0] text-slate-900 overflow-hidden flex flex-col font-sans selection:bg-orange-500 selection:text-white">
       
       {/* MOBILE WARNING OVERLAY */}
       <div className="md:hidden fixed inset-0 bg-white/95 backdrop-blur-md text-slate-900 z-50 flex flex-col items-center justify-center p-8 text-center">
@@ -1045,7 +1045,7 @@ const addSplitPayment = () => {
         <div className={`flex-1 flex overflow-hidden ${cashStatus !== 'OPEN' ? 'opacity-40 pointer-events-none select-none' : ''}`}>
           
           {/* LEFT: MENU GRID (60%) */}
-          <div className="w-[60%] bg-[#f8fafc] flex flex-col border-r border-slate-200/90 relative">
+          <div className="w-[60%] bg-[#e6ebf0] flex flex-col border-r border-slate-200/90 relative">
             
             {/* STICKY SEARCH BAR CONTAINER */}
             <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-md border-b border-slate-200/90 p-3 shrink-0 shadow-2xs">
@@ -1178,7 +1178,7 @@ const addSplitPayment = () => {
             </div>
 
             {/* Cart Items List */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#f8fafc]/50">
+            <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#e6ebf0]/50">
               {cart.length === 0 ? (
                 <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-3">
                   <div className="w-16 h-16 rounded-full bg-orange-50 border border-orange-100 flex items-center justify-center text-orange-300">

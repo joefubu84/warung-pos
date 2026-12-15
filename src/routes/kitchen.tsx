@@ -1052,7 +1052,7 @@ function KitchenPage() {
 
   if (isLoading) {
     return (
-      <div className="p-4 md:p-8 min-h-screen bg-[#f8fafc]">
+      <div className="p-4 md:p-8 min-h-screen bg-[#e6ebf0]">
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="bg-white border border-slate-200/90 p-6 rounded-3xl flex flex-col md:flex-row justify-between gap-4">
             <div className="space-y-2">
@@ -1110,7 +1110,7 @@ function KitchenPage() {
   };
 
   return (
-    <div className="p-4 md:p-8 font-sans min-h-screen bg-[#f8fafc] text-slate-900">
+    <div className="p-4 md:p-8 font-sans min-h-screen bg-[#e6ebf0] text-slate-900">
       <div className="max-w-7xl mx-auto space-y-6">
 
       {/* KITCHEN HEADER CARD */}
