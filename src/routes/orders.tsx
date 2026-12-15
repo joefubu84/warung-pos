@@ -17,6 +17,20 @@ import { getActiveStaffUser } from '@/lib/staff-access-config';
 import { shareReceiptWhatsAppPDF } from '@/lib/receipt';
 import { Skeleton } from '@/components/ui/skeleton';
 import { getFriendlyErrorMessage } from '@/lib/error-utils';
+import { getStaffPinSession } from '@/lib/auth-state';
+
+async function resolveOrderActor(): Promise<{ id: string; name: string } | null> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user) {
+    return { id: user.id, name: user.email || 'Admin' };
+  }
+  const pinSession = getStaffPinSession() as { staff_pin_verified?: boolean } | null;
+  const activeStaff = getActiveStaffUser();
+  if (pinSession?.staff_pin_verified && activeStaff?.active) {
+    return { id: activeStaff.id, name: activeStaff.name };
+  }
+  return null;
+}
 
 export const Route = createFileRoute('/orders')({
   ssr: false,
@@ -393,8 +407,9 @@ function OrdersPage() {
 
     setIsSavingEdit(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
+      const actor = await resolveOrderActor();
+      if (!actor) throw new Error('Sesi staf tidak sah. Sila log masuk semula.');
+      const user = actor;
 
       const originalItems = editingOrder.order_items || [];
       let newTotalAmount = editItems.reduce((sum, item) => sum + (Number(item.price_at_order) * item.quantity) + (Number((item as any).container_charge || 0) * item.quantity), 0);
@@ -513,8 +528,9 @@ function OrdersPage() {
 
     setIsDeleting(true);
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
+      const actor = await resolveOrderActor();
+      if (!actor) throw new Error('Sesi staf tidak sah. Sila log masuk semula.');
+      const user = actor;
 
       const { error: orderUpErr } = await supabase.from('orders').delete().eq('id', deletingOrder.id);
       if (orderUpErr) throw orderUpErr;
@@ -626,16 +642,16 @@ function OrdersPage() {
     setError(null);
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error('Not authenticated');
+      const actor = await resolveOrderActor();
+      if (!actor) throw new Error('Sesi staf tidak sah. Sila log masuk semula.');
 
       const { data: userProfile } = await supabase
         .from('users')
         .select('store_id')
-        .eq('id', user.id)
-        .single();
+        .eq('id', actor.id)
+        .maybeSingle();
 
-      if (!userProfile?.store_id) throw new Error('Store not found for user');
+      const resolvedStoreId = userProfile?.store_id || '1094d737-8104-4a55-b678-0fe9097beba0';
 
       // 1. Insert ONE row into orders
       // For mixed orders, we label as 'dine_in' if any item is dine_in, otherwise 'takeaway'
@@ -643,7 +659,7 @@ function OrdersPage() {
       const { data: orderData, error: orderError } = await supabase
         .from('orders')
         .insert({
-          store_id: userProfile.store_id,
+          store_id: resolvedStoreId,
           type: hasDineIn ? 'dine_in' : 'takeaway',
           status: 'pending',
           table_id: selectedTableId || null,
