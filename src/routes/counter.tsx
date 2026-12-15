@@ -111,6 +111,9 @@ const addSplitPayment = () => {
     : discount.value;
   const effectiveDiscount = Math.min(Math.max(0, rawDiscount), cartTotal);
   const finalTotal = cartTotal - effectiveDiscount;
+  const [passThroughAmount, setPassThroughAmount] = useState<string>('');
+  const [passThroughNote, setPassThroughNote] = useState<string>('Gerai Minuman');
+  const passThroughVal = Math.max(0, Number.parseFloat(passThroughAmount) || 0);
 
   // Use cent-math for reliable split payment matching
   const toCents = (n: number) => Math.round(n * 100);
@@ -687,6 +690,21 @@ const addSplitPayment = () => {
           .from('orders')
           .update({ total_amount: expectedTotal })
           .eq('id', newOrderId);
+      }
+
+      // Record pass-through payout (e.g. customer paid RM17 QR for RM15 food + RM2 drink stall)
+      if (passThroughVal > 0 && storeId) {
+        try {
+          await supabase.from('cash_transactions').insert({
+            store_id: storeId,
+            type: 'out',
+            amount: Math.round(passThroughVal * 100) / 100,
+            reason: `Tumpang Bayar (${passThroughNote.trim() || 'Gerai Lain'}) - Order #${String(newOrderId).slice(0, 8)}`,
+          } as any);
+        } catch (ptErr) {
+          console.warn('Pass-through cash_transactions insert warning:', ptErr);
+        }
+        setPassThroughAmount('');
       }
 
       // 4. Success handling
@@ -1281,12 +1299,44 @@ const addSplitPayment = () => {
             <div className="p-5 bg-white border-t border-slate-200/90 text-slate-900 shadow-[0_-8px_30px_rgba(0,0,0,0.03)] shrink-0 z-20 space-y-3">
               {error && <p className="text-rose-600 text-xs font-bold bg-rose-50 border border-rose-200 p-2.5 rounded-xl">{error}</p>}
               
+              {/* Tumpang Bayar Gerai Lain (Pass-Through) */}
+              <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-slate-600">
+                    🥤 Tumpang Bayar Gerai Lain (Pilihan)
+                  </span>
+                  {passThroughVal > 0 && (
+                    <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
+                      +RM {passThroughVal.toFixed(2)} (Ditolak di /cash)
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.10"
+                    placeholder="RM 0.00"
+                    value={passThroughAmount}
+                    onChange={(e) => setPassThroughAmount(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs font-mono font-bold bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-orange-500"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Gerai Minuman"
+                    value={passThroughNote}
+                    onChange={(e) => setPassThroughNote(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:border-orange-500"
+                  />
+                </div>
+              </div>
+
               <div className="flex justify-between items-center">
                 <div>
                   <span className="text-slate-400 text-xs font-extrabold uppercase tracking-wider block">Jumlah Keseluruhan</span>
                   <span className="text-slate-500 text-sm font-medium">{cart.reduce((s, i) => s + i.quantity, 0)} item dipilih</span>
                 </div>
-                <span className="text-3xl font-black text-slate-900 font-mono">RM {cartTotal.toFixed(2)}</span>
+                <span className="text-3xl font-black text-slate-900 font-mono">RM {(cartTotal + passThroughVal).toFixed(2)}</span>
               </div>
               
               <button
