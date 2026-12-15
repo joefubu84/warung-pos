@@ -718,6 +718,19 @@ function KitchenPage() {
     }
   }, []);
 
+  // Keep ringing kitchen alert continuously while any order is unacknowledged
+  useEffect(() => {
+    const hasUnacknowledged = Object.keys(highlightedOrders).length > 0;
+    if (!hasUnacknowledged || !isAudioUnlocked) return;
+
+    const timer = window.setInterval(() => {
+      const s = settingsRef.current;
+      playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
+    }, 3500);
+
+    return () => window.clearInterval(timer);
+  }, [highlightedOrders, isAudioUnlocked]);
+
   const fetchActiveOrders = useCallback(async (isSilent = false) => {
     if (!isSilent) setIsLoading(true);
     setFetchError(null);
