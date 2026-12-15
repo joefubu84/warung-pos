@@ -673,7 +673,21 @@ const addSplitPayment = () => {
         throw new Error(resObj.message || 'Order failed validation.');
       }
 
-      const newOrderId = resObj?.order_id || resObj || 'order';
+      const newOrderId = resObj?.order_id || resObj?.id || resObj || 'order';
+
+      // Ensure container/tapau charges are reflected in orders.total_amount
+      // (place_order RPC computes subtotal from menu_items.price only)
+      const totalContainerCharge = cart.reduce(
+        (sum, item) => sum + (Number(item.containerCharge) || 0) * item.quantity,
+        0
+      );
+      if (totalContainerCharge > 0 && typeof newOrderId === 'string' && newOrderId !== 'order') {
+        const expectedTotal = Math.round(finalTotal * 100) / 100;
+        await supabase
+          .from('orders')
+          .update({ total_amount: expectedTotal })
+          .eq('id', newOrderId);
+      }
 
       // 4. Success handling
       setIsConfirmOpen(false);
