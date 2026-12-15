@@ -495,8 +495,8 @@ export async function shareReceiptWhatsAppPDF(
 
     const fileName = `Resit_Warung_JJ_${orderShort}.pdf`;
 
-    // 5. Try Native Web Share API first (Native on Mobile/Tablet)
-    if (isMobile && navigator.share) {
+    // 5. Try Native Web Share API first (shares actual PDF file directly on supported mobile/desktop)
+    if (typeof navigator !== 'undefined' && navigator.share) {
       const file = new File([pdfBlob], fileName, { type: 'application/pdf' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
@@ -505,6 +505,9 @@ export async function shareReceiptWhatsAppPDF(
             title: `Resit Pesanan #${orderShort}`,
             text: message
           });
+          if (whatsappWindow && !whatsappWindow.closed) {
+            whatsappWindow.close();
+          }
           return;
         } catch (shareError) {
           console.log("Native PDF share cancelled or failed, falling back to download & URL", shareError);
@@ -512,7 +515,7 @@ export async function shareReceiptWhatsAppPDF(
       }
     }
 
-    // 6. Trigger PDF download
+    // 6. Trigger PDF download (identical to printed receipt)
     const downloadUrl = URL.createObjectURL(pdfBlob);
     const downloadLink = document.createElement('a');
     downloadLink.href = downloadUrl;
@@ -521,14 +524,19 @@ export async function shareReceiptWhatsAppPDF(
     downloadLink.click();
     document.body.removeChild(downloadLink);
     setTimeout(() => URL.revokeObjectURL(downloadUrl), 1500);
+    toast.info(`Fail PDF ${fileName} telah dimuat turun. Sila lampirkan (attach) fail PDF ini dalam WhatsApp.`);
 
-    // 7. Open WhatsApp
+    // 7. Open WhatsApp (prefer customer phone if available)
     const encodedMessage = encodeURIComponent(message);
-    const phone = store.phone_number ? store.phone_number.replace(/\D/g, '') : '';
-    let whatsappUrl = `https://wa.me/${phone}?text=${encodedMessage}`;
-    if (!phone) {
-      whatsappUrl = `https://api.whatsapp.com/send?text=${encodedMessage}`;
-    }
+    const rawCustomerPhone = ((order as { customer_phone?: string | null }).customer_phone || '').replace(/\D/g, '');
+    const normalizedCustomerPhone = rawCustomerPhone.startsWith('0')
+      ? `6${rawCustomerPhone}`
+      : rawCustomerPhone;
+    const storePhone = store.phone_number ? store.phone_number.replace(/\D/g, '') : '';
+    const targetPhone = normalizedCustomerPhone || storePhone;
+    let whatsappUrl = targetPhone
+      ? `https://wa.me/${targetPhone}?text=${encodedMessage}`
+      : `https://api.whatsapp.com/send?text=${encodedMessage}`;
 
     if (isMobile) {
       window.location.href = whatsappUrl;
