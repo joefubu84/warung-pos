@@ -699,7 +699,7 @@ const addSplitPayment = () => {
             store_id: storeId,
             type: 'out',
             amount: Math.round(passThroughVal * 100) / 100,
-            reason: `Tumpang Bayar (${passThroughNote.trim() || 'Gerai Lain'}) - Order #${String(newOrderId).slice(0, 8)}`,
+            notes: `Tumpang Bayar (${passThroughNote.trim() || 'Gerai Lain'}) - Order #${String(newOrderId).slice(0, 8)}`,
           } as any);
         } catch (ptErr) {
           console.warn('Pass-through cash_transactions insert warning:', ptErr);
