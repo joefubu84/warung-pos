@@ -307,7 +307,7 @@ const OrderCard = memo(({
                       {totalPlates > 1 && <span className="opacity-70 ml-1">({itemIndex + 1}/{totalPlates})</span>}
                     </span>
 
-                    <span className={`font-black text-xl sm:text-2xl leading-snug ${dishAllDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
+                    <span className={`font-black text-xl sm:text-2xl portrait:text-2xl portrait:sm:text-3xl leading-snug ${dishAllDone ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                       {itemName}
                     </span>
 
@@ -333,7 +333,7 @@ const OrderCard = memo(({
                   </div>
 
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className={`font-black text-2xl sm:text-3xl font-mono px-2.5 py-0.5 rounded-lg ${dishAllDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                    <span className={`font-black text-2xl sm:text-3xl portrait:text-3xl portrait:sm:text-4xl font-mono px-2.5 py-0.5 rounded-lg ${dishAllDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
                       x{item.quantity}
                     </span>
                     <button
@@ -376,7 +376,7 @@ const OrderCard = memo(({
                           key={comp.key}
                           type="button"
                           onClick={() => toggleComponentCheck(item.id, comp.key)}
-                          className={`px-3.5 py-2 rounded-xl text-sm sm:text-base font-bold transition-all flex items-center gap-2 active:scale-95 border cursor-pointer ${
+                          className={`px-3.5 py-2 portrait:px-4 portrait:py-2.5 rounded-xl text-sm sm:text-base portrait:text-base font-bold transition-all flex items-center gap-2 active:scale-95 border cursor-pointer ${
                             isCompChecked
                               ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
                               : 'bg-white border-slate-200 hover:border-amber-400 text-slate-700 shadow-xs'
@@ -1051,7 +1051,7 @@ function KitchenPage() {
               <Skeleton className="h-9 w-28 rounded-xl" />
             </div>
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 portrait:grid-cols-1 gap-6">
             {Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="bg-white border border-slate-200/90 p-5 rounded-2xl space-y-4">
                 <div className="flex justify-between items-start">
@@ -1238,7 +1238,7 @@ function KitchenPage() {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 portrait:grid-cols-1 gap-6">
           {orders.map((order) => (
             <OrderCard
               key={order.id}
