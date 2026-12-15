@@ -90,7 +90,7 @@ export const SYSTEM_PAGES: SystemPageInfo[] = [
     category: 'management',
     emoji: '🍱',
     description: 'Katalog senarai makanan, gambar, harga hidangan dan kategori lauk',
-    defaultRoles: ['admin', 'cashier']
+    defaultRoles: ['admin', 'cashier', 'staff']
   },
   {
     path: '/loyalty',
@@ -148,7 +148,8 @@ export const DEFAULT_ROLE_PERMISSIONS: RolePagePermissions = {
     '/counter',
     '/orders',
     '/inventory',
-    '/kitchen'
+    '/kitchen',
+    '/menu'
   ]
 };
 

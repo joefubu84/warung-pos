@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { supabase } from '@/integrations/supabase/client';
 import { useState, useEffect, useRef } from 'react';
-import { requireAdminAuth } from '@/lib/auth-guard';
+import { requireStaffAuth } from '@/lib/auth-guard';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,7 +33,7 @@ import {
 export const Route = createFileRoute('/menu')({
   ssr: false,
   beforeLoad: async ({ context, location }) => {
-    return await requireAdminAuth(location, context.auth);
+    return await requireStaffAuth(location, context.auth);
   },
   component: MenuPage,
 });
