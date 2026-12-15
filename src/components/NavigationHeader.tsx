@@ -5,6 +5,7 @@ import { SlidersHorizontal, LogOut, UserCheck } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { clearStaffPinSession } from '@/lib/auth-state';
 import { NavCustomizerModal } from './NavCustomizerModal';
+import { NAV_LABELS, useAppLang } from '@/lib/i18n';
 import { 
   getActiveStaffUser, 
   setActiveStaffUser, 
@@ -17,6 +18,7 @@ export function NavigationHeader() {
   const [navItems, setNavItems] = useState<NavItemConfig[]>(getNavOrderConfig());
   const [activeStaff, setActiveStaff] = useState<StaffUser | null>(getActiveStaffUser());
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [lang, setLang] = useAppLang();
 
   useEffect(() => {
     const handleNavUpdate = () => setNavItems(getNavOrderConfig());
@@ -85,7 +87,9 @@ export function NavigationHeader() {
                   }`}
                 >
                   <span className="text-base leading-none">{item.emoji}</span>
-                  <span className={isActive ? 'inline' : 'hidden md:inline'}>{item.label}</span>
+                  <span className={isActive ? 'inline' : 'hidden md:inline'}>
+                    {NAV_LABELS[item.path]?.[lang] || item.label}
+                  </span>
                 </Link>
               );
             })}
@@ -93,6 +97,14 @@ export function NavigationHeader() {
 
           {/* RIGHT ACTIONS: ALWAYS ANCHORED & NEVER PUSHED OFF-SCREEN */}
           <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 pl-1.5 border-l border-slate-200/90">
+            <button
+              type="button"
+              onClick={() => setLang(lang === 'ms' ? 'en' : 'ms')}
+              title={lang === 'ms' ? 'Switch to English' : 'Tukar ke Bahasa Melayu'}
+              className="px-2 py-1.5 rounded-xl text-[11px] font-black bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition-all shrink-0 cursor-pointer"
+            >
+              {lang === 'ms' ? '🇲🇾 BM' : '🇬🇧 EN'}
+            </button>
             {/* ACTIVE STAFF BADGE */}
             {activeStaff && (
               <div 
