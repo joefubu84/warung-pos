@@ -830,11 +830,26 @@ function OrdersPage() {
 
         {/* Tab Navigation with Live Counts */}
         {(() => {
-          const countPending = orders.filter(o => o.status === 'pending').length;
-          const countPreparing = orders.filter(o => o.status === 'preparing').length;
-          const countReady = orders.filter(o => o.status === 'ready').length;
-          const countCompleted = orders.filter(o => o.status === 'completed').length;
-          const countAll = orders.length;
+          const now = new Date();
+          const tStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
+          const yStart = tStart - 24 * 60 * 60 * 1000;
+          const l7Start = tStart - 7 * 24 * 60 * 60 * 1000;
+          const dateScopedOrders = orders.filter(o => {
+            const orderTime = new Date(o.created_at).getTime();
+            if (dateFilter === 'today') return orderTime >= (tStart - 3600000);
+            if (dateFilter === 'yesterday') return orderTime >= yStart && orderTime < tStart;
+            if (dateFilter === 'last7days') return orderTime >= l7Start;
+            if (dateFilter === 'custom' && customDate) {
+              const selStart = new Date(new Date(customDate).setHours(0, 0, 0, 0)).getTime();
+              return orderTime >= selStart && orderTime < selStart + 24 * 60 * 60 * 1000;
+            }
+            return true;
+          });
+          const countPending = dateScopedOrders.filter(o => o.status === 'pending').length;
+          const countPreparing = dateScopedOrders.filter(o => o.status === 'preparing').length;
+          const countReady = dateScopedOrders.filter(o => o.status === 'ready').length;
+          const countCompleted = dateScopedOrders.filter(o => o.status === 'completed').length;
+          const countAll = dateScopedOrders.length;
 
           return (
             <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-hide">
