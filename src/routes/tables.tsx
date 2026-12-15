@@ -443,7 +443,7 @@ function TablesPage() {
           </div>
           
           <Link
-            to="/cash-management"
+            to="/cash"
             search={{ reason: 'not_opened' }}
             className="bg-orange-500 hover:bg-orange-600 text-white font-black px-5 py-2.5 rounded-xl shadow-xs flex items-center gap-2 text-sm whitespace-nowrap active:scale-95 transition-all cursor-pointer"
           >
@@ -475,7 +475,7 @@ function TablesPage() {
           
           <div className="flex items-center gap-2">
             <Link
-              to="/cash-management"
+              to="/cash"
               className="bg-slate-800 hover:bg-slate-900 text-white font-black px-4 py-2.5 rounded-xl shadow-xs text-xs whitespace-nowrap"
             >
               Pengurusan Tunai

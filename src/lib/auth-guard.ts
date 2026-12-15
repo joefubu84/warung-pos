@@ -217,7 +217,7 @@ export async function requireOrderingAuth(location: { pathname: string }, auth: 
     const cashStatus = await getTodayCashStatus(authData.storeId);
     if (cashStatus.status === 'NOT_OPENED') {
       throw redirect({
-        to: '/cash-management',
+        to: '/cash',
         search: { reason: 'not_opened' },
       });
     }

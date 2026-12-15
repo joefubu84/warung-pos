@@ -804,7 +804,7 @@ const addSplitPayment = () => {
             </div>
             
             <Link
-              to="/cash-management"
+              to="/cash"
               search={{ reason: 'not_opened' }}
               className="bg-orange-500 hover:bg-orange-600 text-white font-black px-4 py-2 rounded-xl shadow-xs flex items-center gap-2 text-xs whitespace-nowrap active:scale-95 transition-all cursor-pointer"
             >
@@ -837,7 +837,7 @@ const addSplitPayment = () => {
             
             <div className="flex items-center gap-2">
               <Link
-                to="/cash-management"
+                to="/cash"
                 className="bg-slate-800 hover:bg-slate-900 text-white font-black px-4 py-2 rounded-xl shadow-xs flex items-center gap-2 text-xs whitespace-nowrap active:scale-95 transition-all cursor-pointer"
               >
                 Lihat Pengurusan Tunai
@@ -871,7 +871,7 @@ const addSplitPayment = () => {
                 </p>
                 <div className="flex flex-col gap-3 w-full">
                   <Link
-                    to="/cash-management"
+                    to="/cash"
                     search={{ reason: 'not_opened' }}
                     className="w-full bg-orange-500 hover:bg-orange-600 active:scale-95 text-white font-black py-3.5 px-6 rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-base cursor-pointer"
                   >
@@ -911,7 +911,7 @@ const addSplitPayment = () => {
                     <Unlock className="w-4 h-4" /> Buka Semula Kaunter (Kebenaran Khas)
                   </button>
                   <Link
-                    to="/cash-management"
+                    to="/cash"
                     className="w-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-4 rounded-xl transition-all text-xs flex items-center justify-center"
                   >
                     Lihat Laporan Sif & Pengurusan Tunai

@@ -462,33 +462,48 @@ function SettingsPage() {
   };
 
   const handleStartRecording = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Pelayar ini tidak menyokong rakaman mikrofon.');
+      return;
+    }
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t));
+      const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
       const chunks: BlobPart[] = [];
-      
+
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
+        if (e.data && e.data.size > 0) chunks.push(e.data);
       };
-      
+
       recorder.onstop = async () => {
-        const audioBlob = new Blob(chunks, { type: 'audio/webm' });
-        const file = new File([audioBlob], `voice_${Date.now()}.webm`, { type: 'audio/webm' });
+        const mime = recorder.mimeType || supportedType || 'audio/webm';
+        const audioBlob = new Blob(chunks, { type: mime });
+        stream.getTracks().forEach((track) => track.stop());
+        if (audioBlob.size === 0) {
+          toast.error('Rakaman suara kosong. Sila cuba rakam semula.');
+          return;
+        }
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+        const file = new File([audioBlob], `voice_${Date.now()}.${ext}`, { type: mime });
         await handleSoundUpload(file);
-        stream.getTracks().forEach(track => track.stop());
       };
-      
+
       setMediaRecorder(recorder);
-      recorder.start();
+      recorder.start(250);
       setIsRecording(true);
-    } catch (err) {
+      toast.info('Rakaman suara bermula... Tekan Berhenti apabila selesai.');
+    } catch {
       toast.error('Akses mikrofon disekat atau tidak tersedia.');
     }
   };
 
   const handleStopRecording = () => {
     if (mediaRecorder && isRecording) {
-      mediaRecorder.stop();
+      if (mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+      }
       setIsRecording(false);
       setMediaRecorder(null);
     }
@@ -499,25 +514,44 @@ function SettingsPage() {
       toast.error('Saiz fail mestilah kurang daripada 5MB.');
       return;
     }
-    
+
     try {
       const filePath = `${storeId}/${Date.now()}_${file.name}`;
       const { error: uploadError } = await supabase.storage
         .from('sounds')
         .upload(filePath, file, { upsert: true });
-        
-      if (uploadError) throw uploadError;
 
-      const { data: { publicUrl } } = supabase.storage
-        .from('sounds')
-        .getPublicUrl(filePath);
-        
-      setPrinterForm(prev => ({ 
-        ...prev, 
+      if (!uploadError) {
+        const { data: { publicUrl } } = supabase.storage
+          .from('sounds')
+          .getPublicUrl(filePath);
+
+        setPrinterForm((prev) => ({
+          ...prev,
+          sound_choice: 'custom',
+          sound_file_url: publicUrl,
+        }));
+        toast.success('Bunyi penggera berjaya dimuat naik');
+        return;
+      }
+
+      // Fallback: encode small audio clip as Data URL when Storage bucket is unavailable
+      if (file.size > 1.5 * 1024 * 1024) {
+        throw uploadError;
+      }
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca fail audio.'));
+        reader.readAsDataURL(file);
+      });
+
+      setPrinterForm((prev) => ({
+        ...prev,
         sound_choice: 'custom',
-        sound_file_url: publicUrl 
+        sound_file_url: dataUrl,
       }));
-      toast.success('Bunyi penggera berjaya dimuat naik');
+      toast.success('Rakaman suara berjaya disimpan! Sila tekan Simpan Tetapan.');
     } catch (err: any) {
       toast.error(getFriendlyErrorMessage(err, 'Gagal memuat naik fail audio.'));
     }

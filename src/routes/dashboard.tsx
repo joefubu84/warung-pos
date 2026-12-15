@@ -377,7 +377,7 @@ function DashboardPage() {
             </Link>
 
             <Link
-              to="/cash-management"
+              to="/cash"
               className="flex items-center gap-2.5 p-3 rounded-2xl bg-emerald-50/60 border border-emerald-200/80 text-emerald-950 hover:bg-emerald-100/70 transition-all font-black text-xs group active:scale-95 shadow-xs"
             >
               <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
@@ -476,7 +476,7 @@ function DashboardPage() {
                   Sesi daftar tunai hari ini belum dibuka. Buka peti tunai untuk rekod float permulaan.
                 </p>
                 <Link
-                  to="/cash-management"
+                  to="/cash"
                   search={{ reason: 'not_opened' } as any}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-xs transition-all active:scale-95"
                 >
@@ -488,7 +488,7 @@ function DashboardPage() {
 
             <div className="pt-1 flex justify-end">
               <Link
-                to="/cash-management"
+                to="/cash"
                 className="text-xs font-bold text-orange-600 hover:text-orange-700 flex items-center gap-1 group"
               >
                 <span>Urus Transaksi Tunai Penuh</span>

@@ -306,7 +306,6 @@ function OrdersPage() {
         table_id, 
         customer_name, 
         customer_phone,
-        payment_proof_url,
         payment_status,
         total_amount, 
         delivery_fee,
