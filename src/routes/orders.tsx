@@ -1346,24 +1346,43 @@ function OrdersPage() {
                     <p className="text-xs text-orange-600 font-mono font-bold">RM{Number(item.price_at_order || menuItems.find(m => m.id === item.menu_item_id)?.price || 0).toFixed(2)} each</p>
                   </div>
                   <div>
-                    <label className="block text-[10px] font-mono text-slate-500">Qty</label>
-                    <Input 
-                      type="number" 
-                      min="1" 
-                      value={item.quantity} 
-                      onChange={(e) => {
-                        const newItems = [...editItems];
-                        const itemToUpdate = newItems[index];
-                        if (itemToUpdate) {
-                          newItems[index] = {
-                            ...itemToUpdate,
-                            quantity: parseInt(e.target.value) || 1
-                          };
-                          setEditItems(newItems);
-                        }
-                      }}
-                      className="w-20 h-8 bg-white border-slate-200 rounded-xl"
-                    />
+                    <label className="block text-[10px] font-mono text-slate-500 mb-0.5">Qty</label>
+                    <div className="inline-flex items-center bg-white border border-slate-200 rounded-xl overflow-hidden h-9">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newItems = [...editItems];
+                          const itemToUpdate = newItems[index];
+                          if (itemToUpdate && itemToUpdate.quantity > 1) {
+                            newItems[index] = { ...itemToUpdate, quantity: itemToUpdate.quantity - 1 };
+                            setEditItems(newItems);
+                          }
+                        }}
+                        disabled={item.quantity <= 1}
+                        className="w-9 h-9 flex items-center justify-center text-base font-black text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-40 cursor-pointer"
+                        aria-label="Kurangkan kuantiti"
+                      >
+                        −
+                      </button>
+                      <span className="w-9 text-center font-mono font-bold text-sm text-slate-900 select-none">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const newItems = [...editItems];
+                          const itemToUpdate = newItems[index];
+                          if (itemToUpdate) {
+                            newItems[index] = { ...itemToUpdate, quantity: itemToUpdate.quantity + 1 };
+                            setEditItems(newItems);
+                          }
+                        }}
+                        className="w-9 h-9 flex items-center justify-center text-base font-black text-orange-600 hover:bg-orange-50 active:bg-orange-100 cursor-pointer"
+                        aria-label="Tambahkan kuantiti"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[10px] font-mono text-slate-500">Notes</label>
