@@ -107,11 +107,13 @@ const TableCard = memo(({
       <div className="mt-auto">
         {isOccupied ? (
           <>
-            <p className="text-xs font-black text-amber-800 uppercase tracking-wider">Occupied</p>
+            <p className="text-sm font-black text-amber-900 truncate">
+              {activeOrder.customer_name || 'Pelanggan'}
+            </p>
             <p className="text-[10px] text-slate-400 font-mono">#{activeOrder.id.slice(0,8).toUpperCase()}</p>
           </>
         ) : (
-          <p className="text-xs font-bold text-emerald-600 uppercase tracking-wider">Available</p>
+          <p className="text-xs font-medium text-slate-300">—</p>
         )}
       </div>
     </motion.button>
@@ -543,32 +545,56 @@ function TablesPage() {
         </div>
       </div>
 
-      {activeTab === 'grid' && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-          {tables.map(table => {
-            const activeOrder = activeOrders.find(o => o.table_id === table.id);
-            const isOccupied = !!activeOrder;
-            
-            return (
-              <TableCard 
-                key={table.id}
-                table={table}
-                activeOrder={activeOrder}
-                onClick={(t, o) => {
-                  if (cashStatus !== 'OPEN') {
-                    toast.error(cashStatus === 'NOT_OPENED' 
-                      ? "Kaunter belum dibuka! Sila buka kaunter terlebih dahulu di Pengurusan Tunai." 
-                      : "Kaunter telah ditutup! Urus niaga pesanan meja disekat.");
-                    return;
-                  }
-                  setSelectedTable(t);
-                  setTableOrder(o);
-                }}
-              />
-            )
-          })}
-        </div>
-      )}
+      {activeTab === 'grid' && (() => {
+        const assignedOrderIds = new Set<string>();
+        const tableOrderMap = new Map<string, any>();
+
+        // 1. Match orders that explicitly have a table_id
+        for (const table of tables) {
+          const directOrder = activeOrders.find(o => o.table_id === table.id && !assignedOrderIds.has(o.id));
+          if (directOrder) {
+            tableOrderMap.set(table.id, directOrder);
+            assignedOrderIds.add(directOrder.id);
+          }
+        }
+
+        // 2. Assign remaining active orders (e.g. customer-name-only orders from /counter) to free table slots
+        const unassignedOrders = activeOrders.filter(o => !o.table_id && !assignedOrderIds.has(o.id));
+        let unassignedIdx = 0;
+        for (const table of tables) {
+          if (!tableOrderMap.has(table.id) && unassignedIdx < unassignedOrders.length) {
+            const order = unassignedOrders[unassignedIdx++];
+            tableOrderMap.set(table.id, order);
+            assignedOrderIds.add(order.id);
+          }
+        }
+
+        return (
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            {tables.map(table => {
+              const activeOrder = tableOrderMap.get(table.id) || null;
+              
+              return (
+                <TableCard 
+                  key={table.id}
+                  table={table}
+                  activeOrder={activeOrder}
+                  onClick={(t, o) => {
+                    if (cashStatus !== 'OPEN') {
+                      toast.error(cashStatus === 'NOT_OPENED' 
+                        ? "Kaunter belum dibuka! Sila buka kaunter terlebih dahulu di Pengurusan Tunai." 
+                        : "Kaunter telah ditutup! Urus niaga pesanan meja disekat.");
+                      return;
+                    }
+                    setSelectedTable(t);
+                    setTableOrder(o);
+                  }}
+                />
+              )
+            })}
+          </div>
+        );
+      })()}
 
       {activeTab === 'manage' && (
         <div className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-xs space-y-6">
