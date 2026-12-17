@@ -138,6 +138,7 @@ const OrderCard = memo(({
   const isAllComponentsChecked = totalComponents > 0 && checkedComponentsCount === totalComponents;
 
   let cardClasses = "border p-4 rounded-2xl shadow-xs flex flex-col justify-between transition-all duration-300 ease-in-out relative overflow-hidden ";
+  let cardStyle: React.CSSProperties | undefined;
   
   if (highlight?.type === 'new') {
     cardClasses += "border-2 border-emerald-500 bg-emerald-50/90 shadow-[0_4px_20px_rgba(16,185,129,0.2)] animate-pulse";
@@ -146,15 +147,17 @@ const OrderCard = memo(({
   } else if (isAllComponentsChecked && order.status === 'preparing') {
     cardClasses += "border-2 border-emerald-500/80 bg-emerald-50/40 shadow-[0_4px_15px_rgba(16,185,129,0.15)]";
   } else if (order.type === 'dine_in') {
-    cardClasses += "border-2 border-sky-300 bg-sky-50";
+    cardClasses += "border-2 border-sky-300";
+    cardStyle = { backgroundColor: badgeColors.dineInCardBg || '#F0F9FF' };
   } else {
-    cardClasses += "border-2 border-amber-300 bg-amber-50";
+    cardClasses += "border-2 border-amber-300";
+    cardStyle = { backgroundColor: badgeColors.takeawayCardBg || '#FFFBEB' };
   }
 
   const tableNumber = order.tables?.table_number || (order.table_id && tablesMap?.[order.table_id]) || null;
 
   return (
-    <div className={cardClasses}>
+    <div className={cardClasses} style={cardStyle}>
       <div>
         {/* FLASHING RED & WHITE MODIFICATION ALERT BANNER */}
         {isModified && (

@@ -325,7 +325,9 @@ function SettingsPage() {
       dineIn: '#3B82F6',
       takeaway: '#F97316',
       delivery: '#0EA5E9',
-      specialRequests: '#EC4899'
+      specialRequests: '#EC4899',
+      dineInCardBg: '#F0F9FF',
+      takeawayCardBg: '#FFFBEB'
     } as Record<string, string>
   });
 
@@ -377,7 +379,9 @@ function SettingsPage() {
           dineIn: badgeData.dineIn || '#3B82F6',
           takeaway: badgeData.takeaway || '#F97316',
           delivery: badgeData.delivery || '#0EA5E9',
-          specialRequests: badgeData.specialRequests || '#EC4899'
+          specialRequests: badgeData.specialRequests || '#EC4899',
+          dineInCardBg: badgeData.dineInCardBg || '#F0F9FF',
+          takeawayCardBg: badgeData.takeawayCardBg || '#FFFBEB'
         }
       });
     }
@@ -1217,6 +1221,39 @@ function SettingsPage() {
                             />
                             <Input
                               value={printerForm.badge_colors[key]}
+                              onChange={(e) => setPrinterForm(prev => ({
+                                ...prev,
+                                badge_colors: { ...prev.badge_colors, [key]: e.target.value }
+                              }))}
+                              className="flex-1 font-mono text-sm bg-slate-50 border-slate-200 text-slate-900 rounded-xl"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 pt-4 border-t border-slate-200">
+                    <h3 className="font-bold text-base text-slate-900">🎨 Warna Latar Belakang Kad Luar Pesanan (Dapur)</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      {[
+                        { key: 'dineInCardBg', label: 'Makan di Gerai (Dine-In)', fallback: '#F0F9FF' },
+                        { key: 'takeawayCardBg', label: 'Bungkus (Takeaway / Delivery)', fallback: '#FFFBEB' },
+                      ].map(({ key, label, fallback }) => (
+                        <div key={key} className="space-y-1">
+                          <Label className="text-xs font-bold text-slate-700">{label}</Label>
+                          <div className="flex gap-2">
+                            <input
+                              type="color"
+                              value={printerForm.badge_colors[key] || fallback}
+                              onChange={(e) => setPrinterForm(prev => ({
+                                ...prev,
+                                badge_colors: { ...prev.badge_colors, [key]: e.target.value }
+                              }))}
+                              className="h-10 w-12 p-1 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer"
+                            />
+                            <Input
+                              value={printerForm.badge_colors[key] || fallback}
                               onChange={(e) => setPrinterForm(prev => ({
                                 ...prev,
                                 badge_colors: { ...prev.badge_colors, [key]: e.target.value }
