@@ -161,6 +161,11 @@ function OrdersPage() {
   const [deleteNotes, setDeleteNotes] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Split Bill state (for unpaid orders)
+  const [splitOrder, setSplitOrder] = useState<Order | null>(null);
+  const [splitRows, setSplitRows] = useState<{ amount: number; method: 'cash' | 'card' | 'qr' | 'bank_transfer' }[]>([]);
+  const [isSavingSplit, setIsSavingSplit] = useState(false);
+
   const EDIT_REASONS = [
     "Customer request",
     "Hair/Quality issue",
@@ -1120,6 +1125,21 @@ function OrdersPage() {
                             <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 text-xs font-black rounded-xl shadow-xs active:scale-95 transition-all">
                               ✓ TANDA BAYAR
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const half = Number((order.total_amount / 2).toFixed(2));
+                                const rest = Number((order.total_amount - half).toFixed(2));
+                                setSplitOrder(order);
+                                setSplitRows([
+                                  { amount: half, method: 'cash' },
+                                  { amount: rest, method: 'qr' },
+                                ]);
+                              }}
+                              className="bg-orange-500 hover:bg-orange-600 text-white px-3 py-1.5 text-xs font-black rounded-xl shadow-xs active:scale-95 transition-all cursor-pointer"
+                            >
+                              ✂️ SPLIT BILL
+                            </button>
                           </form>
                         </div>
                       )}
@@ -1311,6 +1331,131 @@ function OrdersPage() {
           );
         })()}
       </div>
+
+      {/* Split Bill Modal for Unpaid Orders */}
+      {splitOrder && (() => {
+        const totalCents = Math.round(splitOrder.total_amount * 100);
+        const paidCents = splitRows.reduce((s, r) => s + Math.round((r.amount || 0) * 100), 0);
+        const deltaCents = paidCents - totalCents;
+        const isBalanced = deltaCents === 0 && splitRows.length > 0;
+
+        return (
+          <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-md w-full p-5 shadow-2xl border border-slate-200 space-y-4">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h3 className="font-black text-lg text-slate-900">✂️ Split Bill #{splitOrder.id.slice(0, 8).toUpperCase()}</h3>
+                  <p className="text-xs text-slate-500">Jumlah Perlu Bayar: <span className="font-black text-orange-600">RM {splitOrder.total_amount.toFixed(2)}</span></p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSplitOrder(null)}
+                  className="text-slate-400 hover:text-slate-700 font-bold text-lg px-2"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-bold text-slate-600">Pecahan Bayaran</span>
+                <button
+                  type="button"
+                  onClick={() => setSplitRows(prev => [...prev, { amount: 0, method: 'cash' }])}
+                  className="px-3 py-1 rounded-xl border border-slate-300 text-xs font-bold bg-slate-50 hover:bg-slate-100"
+                >
+                  + Tambah Individu
+                </button>
+              </div>
+
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {splitRows.map((row, idx) => (
+                  <div key={idx} className="flex gap-2 items-center">
+                    <span className="text-xs font-bold text-slate-500 w-5">{idx + 1}.</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={row.amount || ''}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        setSplitRows(prev => prev.map((r, i) => i === idx ? { ...r, amount: val } : r));
+                      }}
+                      placeholder="RM"
+                      className="flex-1 border border-slate-200 rounded-xl px-3 py-2 text-sm font-mono font-bold"
+                    />
+                    <select
+                      value={row.method}
+                      onChange={(e) => {
+                        const val = e.target.value as 'cash' | 'card' | 'qr' | 'bank_transfer';
+                        setSplitRows(prev => prev.map((r, i) => i === idx ? { ...r, method: val } : r));
+                      }}
+                      className="border border-slate-200 rounded-xl px-2.5 py-2 text-xs font-bold bg-white"
+                    >
+                      <option value="cash">Tunai</option>
+                      <option value="card">Kad</option>
+                      <option value="qr">QR Pay</option>
+                      <option value="bank_transfer">Transfer</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={() => setSplitRows(prev => prev.filter((_, i) => i !== idx))}
+                      className="text-rose-500 hover:bg-rose-50 px-2 py-1.5 rounded-xl text-xs font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="border-t border-slate-200 pt-3 flex justify-between items-center text-sm">
+                <span className="text-slate-500 font-medium">Baki Perbezaan:</span>
+                <span className={`font-mono font-black ${deltaCents !== 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
+                  {deltaCents > 0 ? 'Lebih bayar RM ' : deltaCents < 0 ? 'Kurang bayar RM ' : '✓ Tepat Sepenuhnya'}
+                  {deltaCents !== 0 && (Math.abs(deltaCents) / 100).toFixed(2)}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={!isBalanced || isSavingSplit}
+                onClick={async () => {
+                  setIsSavingSplit(true);
+                  try {
+                    const paymentInserts = splitRows.map(r => ({
+                      order_id: splitOrder.id,
+                      amount: r.amount,
+                      payment_method: r.method
+                    }));
+                    await supabase.from('payments').insert(paymentInserts as any);
+
+                    const { error } = await supabase
+                      .from('orders')
+                      .update({
+                        paid: true,
+                        payment_status: 'paid',
+                        payment_method: splitRows[0]?.method || 'cash'
+                      })
+                      .eq('id', splitOrder.id);
+
+                    if (error) {
+                      toast.error(getFriendlyErrorMessage(error, 'Gagal merekod bayaran split.'));
+                    } else {
+                      toast.success('🎉 Bayaran Split berjaya direkod!');
+                      setSplitOrder(null);
+                      await fetchOrders();
+                    }
+                  } finally {
+                    setIsSavingSplit(false);
+                  }
+                }}
+                className="w-full py-3 rounded-2xl font-black text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 cursor-pointer transition-all"
+              >
+                {isSavingSplit ? 'Menyimpan...' : '✓ SAHKAN BAYARAN SPLIT'}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Edit Order Dialog */}
       <Dialog open={!!editingOrder} onOpenChange={(open) => !open && setEditingOrder(null)}>
