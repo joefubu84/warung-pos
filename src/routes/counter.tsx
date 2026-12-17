@@ -640,7 +640,7 @@ const addSplitPayment = () => {
     setError(null);
 
     try {
-      if (paymentMode === 'split') {
+      if (paymentMode === 'split' && paymentMethod !== 'unpaid') {
         if (splitPayments.length === 0) throw new Error('No split payments entered.');
         if (splitCents !== finalCents) throw new Error('Split total does not match final total.');
       }
@@ -663,11 +663,11 @@ const addSplitPayment = () => {
           notes: item.notes || ''
         })),
         p_payments:
-          paymentMode === 'full'
-            ? (paymentMethod === 'unpaid'
-                ? []
-                : [{ amount: Math.round(finalTotal * 100) / 100, payment_method: paymentMethod, paid_by: 'Counter Staff' }])
-            : splitPayments.map(sp => ({ amount: Math.round(sp.amount * 100) / 100, payment_method: sp.method, paid_by: 'Counter Staff' })),
+          paymentMethod === 'unpaid'
+            ? []
+            : paymentMode === 'full'
+              ? [{ amount: Math.round(finalTotal * 100) / 100, payment_method: paymentMethod, paid_by: 'Counter Staff' }]
+              : splitPayments.map(sp => ({ amount: Math.round(sp.amount * 100) / 100, payment_method: sp.method, paid_by: 'Counter Staff' })),
       });
 
       if (rpcError) throw rpcError;
