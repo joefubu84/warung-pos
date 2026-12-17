@@ -291,11 +291,11 @@ const OrderCard = memo(({
                 className={`flex flex-col p-3.5 rounded-2xl border transition-all duration-200 ${
                   dishAllDone 
                     ? 'bg-emerald-50/70 border-emerald-300 shadow-2xs' 
-                    : modifierBadges.length > 0
-                      ? 'bg-amber-50/70 border-2 border-amber-400 shadow-[0_2px_12px_rgba(245,158,11,0.15)]'
-                      : isNewItem
-                        ? 'bg-rose-50 text-rose-800 border-rose-300 font-black shadow-[0_2px_10px_rgba(244,63,94,0.15)] scale-[1.01]'
-                        : 'bg-slate-50/80 text-slate-800 border-slate-200'
+                    : isNewItem
+                      ? 'bg-rose-50 text-rose-800 border-2 border-rose-400 font-black shadow-[0_2px_10px_rgba(244,63,94,0.15)] scale-[1.01]'
+                      : item.fulfillment_type === 'dine_in'
+                        ? 'bg-sky-100/90 text-slate-900 border-2 border-sky-400'
+                        : 'bg-amber-100/90 text-slate-900 border-2 border-amber-400'
                 }`}
               >
                 {/* DISH TITLE BAR WITH INDIVIDUAL PLATE/PACK INDEXING */}
@@ -322,12 +322,12 @@ const OrderCard = memo(({
                       </span>
                     )}
                     {item.fulfillment_type === 'dine_in' ? (
-                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-slate-200 text-slate-700 border border-slate-300 font-bold">
-                        Makan Sini
+                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-sky-600 text-white font-black uppercase">
+                        🍽️ Makan Sini
                       </span>
                     ) : (
-                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-amber-100 text-amber-800 border border-amber-300 font-black uppercase">
-                        BUNGKUS {item.container_size ? `[${item.container_size.toUpperCase()}]` : ''}
+                      <span className="text-xs sm:text-sm px-2.5 py-1 rounded-md bg-amber-600 text-white font-black uppercase">
+                        🥡 BUNGKUS {item.container_size ? `[${item.container_size.toUpperCase()}]` : ''}
                       </span>
                     )}
                   </div>
