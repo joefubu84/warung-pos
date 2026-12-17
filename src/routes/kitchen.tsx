@@ -600,15 +600,37 @@ function KitchenPage() {
   const fetchPrinterSettings = useCallback(async () => {
     const DEFAULT_STORE_ID = '1094d737-8104-4a55-b678-0fe9097beba0';
     const activeStoreId = storeId || DEFAULT_STORE_ID;
-    const { data } = await supabase
-      .from('printer_settings')
-      .select('*')
-      .eq('store_id', activeStoreId)
-      .maybeSingle();
-    if (data) {
-      setPrinterSettings(data);
-      settingsRef.current = data;
-    }
+    const [{ data }, { data: storeData }] = await Promise.all([
+      supabase
+        .from('printer_settings')
+        .select('*')
+        .eq('store_id', activeStoreId)
+        .maybeSingle(),
+      supabase
+        .from('stores')
+        .select('settings')
+        .eq('id', activeStoreId)
+        .maybeSingle(),
+    ]);
+
+    let localSettings: any = null;
+    try {
+      const raw = localStorage.getItem('warung_printer_settings');
+      if (raw) localSettings = JSON.parse(raw);
+    } catch {}
+
+    const storePrinter = (storeData?.settings as any)?.printer || {};
+    const merged = {
+      ...(data || {}),
+      ...localSettings,
+      badge_colors: {
+        ...((data?.badge_colors as Record<string, any>) || {}),
+        ...((storePrinter?.badge_colors as Record<string, any>) || {}),
+        ...((localSettings?.badge_colors as Record<string, any>) || {}),
+      },
+    };
+    setPrinterSettings(merged);
+    settingsRef.current = merged;
   }, [storeId]);
 
   const [fetchError, setFetchError] = useState<string | null>(null);

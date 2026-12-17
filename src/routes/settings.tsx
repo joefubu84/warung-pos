@@ -200,18 +200,27 @@ function SettingsPage() {
         badge_colors: packedBadgeColors
       };
 
-      if (printerSettings) {
-        const { error } = await supabase
-          .from('printer_settings')
-          .update(payload)
-          .eq('store_id', activeStoreId);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase
-          .from('printer_settings')
-          .insert(payload);
-        if (error) throw error;
+      try {
+        if (printerSettings) {
+          const { error } = await supabase
+            .from('printer_settings')
+            .update(payload)
+            .eq('store_id', activeStoreId);
+          if (error) console.warn('printer_settings update blocked by RLS, using fallback:', error.message);
+        } else {
+          const { error } = await supabase
+            .from('printer_settings')
+            .insert(payload);
+          if (error) console.warn('printer_settings insert blocked by RLS, using fallback:', error.message);
+        }
+      } catch (printerErr) {
+        console.warn('printer_settings write failed:', printerErr);
       }
+
+      // Always persist to localStorage for instant local sync
+      try {
+        localStorage.setItem('warung_printer_settings', JSON.stringify(payload));
+      } catch {}
 
       // Also mirror to stores.settings for multi-client persistence
       try {
@@ -225,7 +234,9 @@ function SettingsPage() {
                 printer_name: values.printer_name,
                 print_on_status: values.print_on_status,
                 auto_print: values.print_on_status.length > 0,
-                sound_choice: values.sound_choice
+                sound_choice: values.sound_choice,
+                sound_file_url: values.sound_file_url,
+                badge_colors: packedBadgeColors
               }
             }
           })
@@ -367,14 +378,14 @@ function SettingsPage() {
 
   useEffect(() => {
     if (printerSettings || store) {
-      const badgeData = (printerSettings?.badge_colors as any) || {};
       const storePrinter = (store as any)?.settings?.printer || {};
+      const badgeData = (printerSettings?.badge_colors as any) || storePrinter.badge_colors || {};
 
       setPrinterForm({
         printer_name: printerSettings?.printer_name || badgeData.__printer_name || storePrinter.printer_name || '',
         print_on_status: printerSettings?.print_on_status || badgeData.__print_on_status || storePrinter.print_on_status || ['pending', 'preparing'],
         sound_choice: printerSettings?.sound_choice || storePrinter.sound_choice || 'kitchen_bell',
-        sound_file_url: printerSettings?.sound_file_url || null,
+        sound_file_url: printerSettings?.sound_file_url || storePrinter.sound_file_url || null,
         badge_colors: {
           dineIn: badgeData.dineIn || '#3B82F6',
           takeaway: badgeData.takeaway || '#F97316',
