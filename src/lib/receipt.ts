@@ -65,9 +65,9 @@ export function generateReceiptHTML(
   const itemsHtml = items.map(item => {
     const itemTotal = (item.price * item.quantity).toFixed(2);
     let itemHtml = `
-      <tr style="border-top: 1px dashed #000;">
-        <td class="item-name bold" colspan="2" style="padding-top: 6px;">[${item.quantity}x] ${item.name}</td>
-        <td class="item-total bold" style="padding-top: 6px;">RM ${itemTotal}</td>
+      <tr>
+        <td class="item-name bold" colspan="2" style="border-top: 1px dashed #000; padding-top: 6px;">[${item.quantity}x] ${item.name}</td>
+        <td class="item-total bold" style="border-top: 1px dashed #000; padding-top: 6px;">RM ${itemTotal}</td>
       </tr>
     `;
 
