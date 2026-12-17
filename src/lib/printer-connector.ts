@@ -428,6 +428,17 @@ export async function printOrderDirectThermal(
     );
   }
 
+  const hasExplicitContainer = items.some((it) => Number(it.container_charge || 0) > 0);
+  if (!hasExplicitContainer) {
+    const itemsSum = items.reduce((s, it) => s + Number(it.price || 0) * it.quantity, 0);
+    const inferredContainer = Math.max(0, Number(order.total_amount) - itemsSum - Number(order.delivery_fee || 0));
+    if (inferredContainer > 0.01) {
+      chunks.push(
+        textToBytes(formatTwoColumns('Caj Bekas / Packaging', `RM ${inferredContainer.toFixed(2)}`))
+      );
+    }
+  }
+
   chunks.push(textToBytes('--------------------------------\n'));
 
   // Big Prominent Grand Total
