@@ -608,8 +608,8 @@ const addSplitPayment = () => {
       setError('Cart is empty.');
       return;
     }
-    if (orderType === 'dine_in' && !selectedTableId) {
-      setError('Please select a table for Dine-in orders.');
+    if (orderType === 'dine_in' && !selectedTableId && !customerName.trim()) {
+      setError('Sila masukkan Nama Pelanggan (atau pilih Meja) untuk pesanan Dine-In.');
       return;
     }
     setError(null);
@@ -1158,22 +1158,22 @@ const addSplitPayment = () => {
               </div>
 
               <div className="flex gap-2">
-                {orderType === 'dine_in' && (
-                  <select 
-                    value={selectedTableId}
-                    onChange={(e) => setSelectedTableId(e.target.value)}
-                    className="flex-1 bg-white border border-slate-200 text-slate-900 rounded-xl px-3 py-2 text-sm font-semibold outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 shadow-2xs"
-                  >
-                    <option value="">Pilih Meja *</option>
-                    {tables.map(t => <option key={t.id} value={t.id}>Meja {t.table_number}</option>)}
-                  </select>
-                )}
                 <input 
-                  placeholder="Nama Pelanggan (Pilihan)"
+                  placeholder={orderType === 'dine_in' ? 'Nama Pelanggan (Untuk Panggil) *' : 'Nama Pelanggan (Pilihan)'}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="flex-1 bg-white border border-slate-200 text-slate-900 placeholder:text-slate-400 rounded-xl px-3 py-2 text-sm font-semibold outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 shadow-2xs"
                 />
+                {orderType === 'dine_in' && (
+                  <select 
+                    value={selectedTableId}
+                    onChange={(e) => setSelectedTableId(e.target.value)}
+                    className="w-36 bg-white border border-slate-200 text-slate-700 rounded-xl px-2.5 py-2 text-xs font-semibold outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 shadow-2xs"
+                  >
+                    <option value="">Meja (Pilihan)</option>
+                    {tables.map(t => <option key={t.id} value={t.id}>Meja {t.table_number}</option>)}
+                  </select>
+                )}
               </div>
             </div>
 
