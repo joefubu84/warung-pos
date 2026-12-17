@@ -988,10 +988,10 @@ function OrdersPage() {
                 let bgClass = "bg-white";
                 let borderClass = "border-slate-200/90";
                 
-                if (order.status === 'pending') { bgClass = "bg-white"; borderClass = "border-amber-300 ring-1 ring-amber-200/60"; }
-                if (order.status === 'preparing') { bgClass = "bg-white"; borderClass = "border-sky-300 ring-1 ring-sky-200/60"; }
-                if (order.status === 'ready') { bgClass = "bg-white"; borderClass = "border-emerald-300 ring-1 ring-emerald-200/60"; }
-                if (order.status === 'completed') { bgClass = "bg-slate-50/70"; borderClass = "border-slate-200/80"; }
+                if (order.status === 'pending') { bgClass = "bg-amber-50"; borderClass = "border-amber-300 ring-1 ring-amber-200/60"; }
+                if (order.status === 'preparing') { bgClass = "bg-sky-50"; borderClass = "border-sky-300 ring-1 ring-sky-200/60"; }
+                if (order.status === 'ready') { bgClass = "bg-emerald-50"; borderClass = "border-emerald-300 ring-1 ring-emerald-200/60"; }
+                if (order.status === 'completed') { bgClass = "bg-slate-100/80"; borderClass = "border-slate-300/80"; }
 
                 return (
                   <div key={order.id} className={`border ${borderClass} ${bgClass} rounded-3xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between`}>
