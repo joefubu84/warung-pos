@@ -1541,13 +1541,21 @@ const addSplitPayment = () => {
                     </span>
                   </div>
                   
-                  <div className="mt-4">
+                  <div className="mt-4 space-y-2">
                     <Button 
                       className="w-full h-12 font-black bg-orange-500 hover:bg-orange-600 text-white rounded-2xl shadow-md cursor-pointer"
                       onClick={() => handleSubmitOrder('cash')}
                       disabled={isSubmitting || splitPayments.length === 0 || !isSplitBalanced}
                     >
                       HANTAR BAYARAN ASING (SPLIT)
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      className="w-full h-11 font-bold bg-white hover:bg-slate-100 text-slate-700 rounded-2xl shadow-2xs active:scale-95 transition-all cursor-pointer"
+                      onClick={() => handleSubmitOrder('unpaid')}
+                      disabled={isSubmitting}
+                    >
+                      BAYAR NANTI (Belum Bayar)
                     </Button>
                   </div>
                 </div>
