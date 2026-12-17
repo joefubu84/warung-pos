@@ -509,8 +509,35 @@ export async function shareReceiptWhatsAppPDF(
             whatsappWindow.close();
           }
           return;
-        } catch (shareError) {
-          console.log("Native PDF share cancelled or failed, falling back to download & URL", shareError);
+        } catch (shareError: any) {
+          if (shareError?.name === 'AbortError') {
+            if (whatsappWindow && !whatsappWindow.closed) {
+              whatsappWindow.close();
+            }
+            return;
+          }
+          // On iPadOS/Android, async PDF generation can expire the user gesture;
+          // offer a one-tap button with a fresh user gesture instead of falling back to text-only WhatsApp.
+          if (isMobile) {
+            if (whatsappWindow && !whatsappWindow.closed) {
+              whatsappWindow.close();
+            }
+            toast.info(`PDF Resit #${orderShort} siap!`, {
+              duration: 15000,
+              action: {
+                label: 'Kongsi PDF 📄',
+                onClick: () => {
+                  navigator.share({
+                    files: [file],
+                    title: `Resit Pesanan #${orderShort}`,
+                    text: message
+                  }).catch(() => {});
+                }
+              }
+            });
+            return;
+          }
+          console.log("Native PDF share failed on desktop, falling back to download & URL", shareError);
         }
       }
     }
