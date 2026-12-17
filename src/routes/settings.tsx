@@ -1239,30 +1239,63 @@ function SettingsPage() {
                       {[
                         { key: 'dineInCardBg', label: 'Makan di Gerai (Dine-In)', fallback: '#F0F9FF' },
                         { key: 'takeawayCardBg', label: 'Bungkus (Takeaway / Delivery)', fallback: '#FFFBEB' },
-                      ].map(({ key, label, fallback }) => (
-                        <div key={key} className="space-y-1">
-                          <Label className="text-xs font-bold text-slate-700">{label}</Label>
-                          <div className="flex gap-2">
-                            <input
-                              type="color"
-                              value={printerForm.badge_colors[key] || fallback}
-                              onChange={(e) => setPrinterForm(prev => ({
-                                ...prev,
-                                badge_colors: { ...prev.badge_colors, [key]: e.target.value }
-                              }))}
-                              className="h-10 w-12 p-1 rounded-lg border border-slate-200 bg-slate-50 cursor-pointer"
-                            />
-                            <Input
-                              value={printerForm.badge_colors[key] || fallback}
-                              onChange={(e) => setPrinterForm(prev => ({
-                                ...prev,
-                                badge_colors: { ...prev.badge_colors, [key]: e.target.value }
-                              }))}
-                              className="flex-1 font-mono text-sm bg-slate-50 border-slate-200 text-slate-900 rounded-xl"
-                            />
+                      ].map(({ key, label, fallback }) => {
+                        const currentColor = (printerForm.badge_colors[key] || fallback).toUpperCase();
+                        const presets = [
+                          { name: 'Biru Muda', hex: '#F0F9FF' },
+                          { name: 'Kuning Lembut', hex: '#FFFBEB' },
+                          { name: 'Hijau Pudina', hex: '#ECFDF5' },
+                          { name: 'Merah Jambu', hex: '#FFF1F2' },
+                          { name: 'Ungu Muda', hex: '#F5F3FF' },
+                          { name: 'Oren Lembut', hex: '#FFF7ED' },
+                          { name: 'Kelabu Cerah', hex: '#F1F5F9' },
+                          { name: 'Putih', hex: '#FFFFFF' },
+                        ];
+                        return (
+                          <div key={key} className="space-y-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <Label className="text-xs font-bold text-slate-700">{label}</Label>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {presets.map((preset) => {
+                                const isSelected = currentColor === preset.hex;
+                                return (
+                                  <button
+                                    key={preset.hex}
+                                    type="button"
+                                    title={preset.name}
+                                    onClick={() => setPrinterForm(prev => ({
+                                      ...prev,
+                                      badge_colors: { ...prev.badge_colors, [key]: preset.hex }
+                                    }))}
+                                    className={`w-9 h-9 rounded-full border-2 transition-all flex items-center justify-center ${
+                                      isSelected
+                                        ? 'border-slate-900 scale-110 shadow-md ring-2 ring-slate-400'
+                                        : 'border-slate-300 hover:scale-105'
+                                    }`}
+                                    style={{ backgroundColor: preset.hex }}
+                                  >
+                                    {isSelected && <span className="text-xs font-black text-slate-800">✓</span>}
+                                  </button>
+                                );
+                              })}
+                              <label
+                                title="Pilih Warna Lain"
+                                className="w-9 h-9 rounded-full border-2 border-dashed border-slate-400 bg-white hover:border-slate-600 cursor-pointer flex items-center justify-center text-sm transition-all"
+                              >
+                                🎨
+                                <input
+                                  type="color"
+                                  value={printerForm.badge_colors[key] || fallback}
+                                  onChange={(e) => setPrinterForm(prev => ({
+                                    ...prev,
+                                    badge_colors: { ...prev.badge_colors, [key]: e.target.value }
+                                  }))}
+                                  className="sr-only"
+                                />
+                              </label>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
