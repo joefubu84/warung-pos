@@ -145,8 +145,10 @@ const OrderCard = memo(({
     cardClasses += "border-2 border-rose-500 bg-rose-50/90 shadow-[0_4px_25px_rgba(244,63,94,0.3)] animate-pulse ring-4 ring-rose-400/30";
   } else if (isAllComponentsChecked && order.status === 'preparing') {
     cardClasses += "border-2 border-emerald-500/80 bg-emerald-50/40 shadow-[0_4px_15px_rgba(16,185,129,0.15)]";
+  } else if (order.type === 'dine_in') {
+    cardClasses += "border-2 border-sky-300 bg-sky-50";
   } else {
-    cardClasses += "border-slate-200/90 bg-white";
+    cardClasses += "border-2 border-amber-300 bg-amber-50";
   }
 
   const tableNumber = order.tables?.table_number || (order.table_id && tablesMap?.[order.table_id]) || null;
