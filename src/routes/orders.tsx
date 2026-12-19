@@ -152,7 +152,7 @@ function OrdersPage() {
   const [editOrderType, setEditOrderType] = useState<'dine_in' | 'takeaway' | 'delivery'>('dine_in');
   const [editDeliveryFee, setEditDeliveryFee] = useState<number>(0);
   const [editIsPaid, setEditIsPaid] = useState<boolean>(false);
-  const [editPaymentMethod, setEditPaymentMethod] = useState<'cash' | 'card'>('cash');
+  const [editPaymentMethod, setEditPaymentMethod] = useState<'cash' | 'card' | 'qr' | 'bank_transfer'>('cash');
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   // Delete Order state
@@ -383,7 +383,7 @@ function OrdersPage() {
     setEditOrderType(order.type || 'takeaway');
     setEditDeliveryFee(Number(order.delivery_fee || 0));
     setEditIsPaid(!!order.paid);
-    setEditPaymentMethod((order.payment_method as 'cash' | 'card') || 'cash');
+    setEditPaymentMethod((order.payment_method as 'cash' | 'card' | 'qr' | 'bank_transfer') || 'cash');
     setEditReason('');
   };
 
@@ -1653,7 +1653,7 @@ function OrdersPage() {
                 </label>
                 
                 {editIsPaid && (
-                  <div className="flex items-center gap-4">
+                  <div className="flex flex-wrap items-center gap-4">
                     <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
                       <input
                         type="radio"
@@ -1661,6 +1661,22 @@ function OrdersPage() {
                         onChange={() => setEditPaymentMethod('cash')}
                       />
                       💵 Cash
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
+                      <input
+                        type="radio"
+                        checked={editPaymentMethod === 'qr'}
+                        onChange={() => setEditPaymentMethod('qr')}
+                      />
+                      📱 DuitNow QR
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
+                      <input
+                        type="radio"
+                        checked={editPaymentMethod === 'bank_transfer'}
+                        onChange={() => setEditPaymentMethod('bank_transfer')}
+                      />
+                      🏦 Transfer
                     </label>
                     <label className="flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-800">
                       <input
