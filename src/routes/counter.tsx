@@ -1152,16 +1152,32 @@ const addSplitPayment = () => {
             
             {/* Order Configuration */}
             <div className="p-4 border-b border-slate-200/90 bg-[#fafaf9] shrink-0">
-              <div className="flex bg-slate-200/80 p-1 rounded-xl mb-3">
+              <div className="flex bg-slate-200/80 p-1 rounded-xl mb-3 gap-1">
                 <button
-                  onClick={() => setOrderType('dine_in')}
-                  className={`flex-1 py-2 text-xs sm:text-sm font-black rounded-lg transition-all cursor-pointer ${orderType === 'dine_in' ? 'bg-white text-orange-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => {
+                    setOrderType('dine_in');
+                    setCart(prev => prev.map(item => ({
+                      ...item,
+                      fulfillmentType: 'dine_in',
+                      containerSize: null,
+                      containerCharge: 0,
+                    })));
+                  }}
+                  className={`flex-1 py-2 text-xs sm:text-sm font-black rounded-lg transition-all cursor-pointer ${orderType === 'dine_in' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   🍽️ Makan Sini (Dine-in)
                 </button>
                 <button
-                  onClick={() => setOrderType('takeaway')}
-                  className={`flex-1 py-2 text-xs sm:text-sm font-black rounded-lg transition-all cursor-pointer ${orderType === 'takeaway' ? 'bg-white text-orange-600 shadow-xs' : 'text-slate-600 hover:text-slate-900'}`}
+                  onClick={() => {
+                    setOrderType('takeaway');
+                    setCart(prev => prev.map(item => ({
+                      ...item,
+                      fulfillmentType: 'takeaway',
+                      containerSize: item.containerSize ?? 'small',
+                      containerCharge: item.containerCharge ?? 0,
+                    })));
+                  }}
+                  className={`flex-1 py-2 text-xs sm:text-sm font-black rounded-lg transition-all cursor-pointer ${orderType === 'takeaway' ? 'bg-orange-500 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
                 >
                   🥡 Bungkus (Takeaway)
                 </button>
