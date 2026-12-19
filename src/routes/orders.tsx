@@ -1426,6 +1426,7 @@ function OrdersPage() {
                       amount: r.amount,
                       payment_method: r.method
                     }));
+                    await supabase.from('payments').delete().eq('order_id', splitOrder.id);
                     await supabase.from('payments').insert(paymentInserts as any);
 
                     const { error } = await supabase
@@ -1686,6 +1687,28 @@ function OrdersPage() {
                       />
                       💳 Card
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!editingOrder) return;
+                        const targetOrder = editingOrder;
+                        const half = Number((targetOrder.total_amount / 2).toFixed(2));
+                        const rest = Number((targetOrder.total_amount - half).toFixed(2));
+                        setEditingOrder(null);
+                        setSplitOrder(targetOrder);
+                        setSplitRows(
+                          targetOrder.payments && targetOrder.payments.length > 0
+                            ? targetOrder.payments.map(p => ({ amount: Number(p.amount) || 0, method: p.payment_method }))
+                            : [
+                                { amount: half, method: 'cash' },
+                                { amount: rest, method: 'qr' },
+                              ]
+                        );
+                      }}
+                      className="px-3 py-1 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black shadow-xs active:scale-95 transition-all cursor-pointer"
+                    >
+                      ✂️ Split Payment
+                    </button>
                   </div>
                 )}
               </div>
