@@ -28,6 +28,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { printOrderDirectThermal } from '@/lib/printer-connector';
 import { toBlob, toPng } from 'html-to-image';
 import { AddExpenseModal } from '@/components/AddExpenseModal';
 import { EditExpenseModal, extractReceiptUrlFromNotes, extractCleanDescriptionFromNotes } from '@/components/EditExpenseModal';
@@ -109,10 +110,13 @@ export function CashManagementPage() {
   // Transaction Adjustment (Edit any past/today transaction with audit log)
   const [editingTx, setEditingTx] = useState<any | null>(null);
   const [editTxAmount, setEditTxAmount] = useState<string>('');
-  const [editTxMethod, setEditTxMethod] = useState<'cash' | 'qr' | 'bank_transfer' | 'card'>('cash');
+  const [editTxMethod, setEditTxMethod] = useState<'cash' | 'qr' | 'bank_transfer' | 'card' | 'split'>('cash');
+  const [editTxSplitRows, setEditTxSplitRows] = useState<{ amount: number; method: 'cash' | 'qr' | 'bank_transfer' | 'card' }[]>([]);
+  const [editTxCustomerName, setEditTxCustomerName] = useState<string>('');
   const [editTxNotes, setEditTxNotes] = useState<string>('');
   const [editTxReason, setEditTxReason] = useState<string>('');
   const [isSavingTxEdit, setIsSavingTxEdit] = useState(false);
+  const [isReprintingTx, setIsReprintingTx] = useState(false);
   const [adjustmentLogs, setAdjustmentLogs] = useState<any[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -124,11 +128,65 @@ export function CashManagementPage() {
   });
 
   const openTxEditor = (tx: any) => {
+    const amt = Number(tx.amount || 0);
     setEditingTx(tx);
-    setEditTxAmount(String(Number(tx.amount || 0).toFixed(2)));
+    setEditTxAmount(String(amt.toFixed(2)));
     setEditTxMethod((tx.payment_method as any) || 'cash');
+    const half = Number((amt / 2).toFixed(2));
+    setEditTxSplitRows([
+      { amount: half, method: 'cash' },
+      { amount: Number((amt - half).toFixed(2)), method: 'qr' },
+    ]);
+    setEditTxCustomerName(tx.customer_name || '');
     setEditTxNotes(tx.notes ? tx.notes.replace(/\[RECEIPT_URL:\s*[^\]]+\]/, '').trim() : '');
     setEditTxReason('');
+  };
+
+  const handleReprintTxBill = async () => {
+    if (!editingTx?.order_id) return;
+    setIsReprintingTx(true);
+    try {
+      const { data: ordData, error: ordErr } = await supabase
+        .from('orders')
+        .select('*, order_items(*, menu_items(name))')
+        .eq('id', editingTx.order_id)
+        .maybeSingle();
+      if (ordErr || !ordData) throw ordErr || new Error('Pesanan tidak ditemui.');
+
+      const effectiveCustomerName = editTxCustomerName.trim() || (ordData as any).customer_name || null;
+      if (editTxCustomerName.trim() && editTxCustomerName.trim() !== (ordData as any).customer_name) {
+        await supabase.from('orders').update({ customer_name: editTxCustomerName.trim() }).eq('id', editingTx.order_id);
+      }
+
+      const itemsForPrint = ((ordData as any).order_items || []).map((i: any) => ({
+        id: i.id,
+        order_id: i.order_id,
+        menu_item_id: i.menu_item_id,
+        name: i.menu_items?.name || 'Item',
+        price: Number(i.price_at_order) || 0,
+        price_at_order: Number(i.price_at_order) || 0,
+        quantity: Number(i.quantity) || 1,
+        fulfillment_type: i.fulfillment_type,
+        container_size: i.container_size,
+        container_charge: i.container_charge,
+        notes: i.notes,
+      }));
+
+      const orderForPrint = {
+        ...ordData,
+        total_amount: parseFloat(editTxAmount) || Number((ordData as any).total_amount) || 0,
+        customer_name: effectiveCustomerName,
+      };
+      const storeObj = { name: 'Warung J&J', phone_number: '60172221784', phone_number_2: '60178284578' };
+      const res = await printOrderDirectThermal(orderForPrint as any, storeObj, staffName || 'Admin', itemsForPrint);
+      if (res.mode === 'bluetooth' || res.mode === 'usb') {
+        toast.success(`Resit #${String(editingTx.order_id).slice(0, 8)} berjaya dicetak! 🖨️`);
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal mencetak semula resit.');
+    } finally {
+      setIsReprintingTx(false);
+    }
   };
 
   const handleSaveTxAdjustment = async () => {
@@ -142,20 +200,49 @@ export function CashManagementPage() {
       toast.error('Sila masukkan sebab pelarasan (Audit Log).');
       return;
     }
+    const isOrderTx = !!editingTx.order_id && editingTx.type === 'payment';
+    if (isOrderTx && editTxMethod === 'split') {
+      const splitSumCents = editTxSplitRows.reduce((s, r) => s + Math.round((Number(r.amount) || 0) * 100), 0);
+      if (editTxSplitRows.length === 0 || splitSumCents !== Math.round(newAmt * 100)) {
+        toast.error('Jumlah pecahan Split Bill mesti sama dengan Jumlah Baharu (RM).');
+        return;
+      }
+    }
     setIsSavingTxEdit(true);
     try {
       const oldAmt = Number(editingTx.amount || 0);
-      const isOrderTx = !!editingTx.order_id && editingTx.type === 'payment';
 
       if (isOrderTx) {
+        const updatePayload: { total_amount: number; payment_method: string; customer_name?: string | null } = {
+          total_amount: Math.round(newAmt * 100) / 100,
+          payment_method: editTxMethod === 'split' ? (editTxSplitRows[0]?.method || 'cash') : editTxMethod,
+        };
+        if (editTxCustomerName.trim()) {
+          updatePayload.customer_name = editTxCustomerName.trim();
+        }
         const { error } = await supabase
           .from('orders')
-          .update({
-            total_amount: Math.round(newAmt * 100) / 100,
-            payment_method: editTxMethod,
-          })
+          .update(updatePayload)
           .eq('id', editingTx.order_id);
         if (error) throw error;
+
+        if (editTxMethod === 'split') {
+          await supabase.from('payments').delete().eq('order_id', editingTx.order_id);
+          await supabase.from('payments').insert(
+            editTxSplitRows.map(r => ({
+              order_id: editingTx.order_id,
+              amount: Math.round((Number(r.amount) || 0) * 100) / 100,
+              payment_method: r.method,
+            })) as any
+          );
+        } else {
+          await supabase.from('payments').delete().eq('order_id', editingTx.order_id);
+          await supabase.from('payments').insert([{
+            order_id: editingTx.order_id,
+            amount: Math.round(newAmt * 100) / 100,
+            payment_method: editTxMethod,
+          }] as any);
+        }
       } else {
         const { error } = await supabase
           .from('cash_transactions')
@@ -174,7 +261,11 @@ export function CashManagementPage() {
         target_ref: editingTx.order_id ? `Order #${String(editingTx.order_id).slice(0, 8)}` : (editTxNotes.trim() || 'Transaksi'),
         old_amount: oldAmt,
         new_amount: Math.round(newAmt * 100) / 100,
-        payment_method: isOrderTx ? editTxMethod : null,
+        payment_method: isOrderTx
+          ? (editTxMethod === 'split'
+              ? `SPLIT (${editTxSplitRows.map(r => `${r.method.toUpperCase()} RM${Number(r.amount).toFixed(2)}`).join(' + ')})`
+              : editTxMethod)
+          : null,
         change_reason: editTxReason.trim(),
       };
 
@@ -184,9 +275,15 @@ export function CashManagementPage() {
         localStorage.setItem('warung_cash_adjustment_logs', JSON.stringify(nextLogs));
       } catch {}
 
-      toast.success('✅ Pelarasan transaksi disimpan & direkod dalam Audit Log!');
       setEditingTx(null);
       await fetchData();
+      toast.success('✅ Pelarasan disimpan & direkod dalam Audit Log!', {
+        duration: 10000,
+        action: {
+          label: '🖨️ Reprint Daily Closing',
+          onClick: () => setIsPrintModalOpen(true),
+        },
+      });
     } catch (err: any) {
       toast.error(err?.message || 'Gagal menyimpan pelarasan transaksi.');
     } finally {
@@ -487,7 +584,7 @@ export function CashManagementPage() {
 
       const { data: ordersData, error: ordersErr } = await supabase
         .from('orders')
-        .select('id, created_at, total_amount, payment_method, paid, status')
+        .select('id, created_at, total_amount, payment_method, paid, status, customer_name')
         .gte('created_at', rangeStart.toISOString())
         .lt('created_at', rangeEnd.toISOString())
         .eq('paid', true)
@@ -548,6 +645,8 @@ export function CashManagementPage() {
               created_at: o.created_at,
               amount: orderCashPart,
               type: 'payment',
+              payment_method: o.payment_method || 'cash',
+              customer_name: o.customer_name || '',
               notes: `Cash Order #${o.id.slice(0, 8)}`
             });
           }
@@ -568,6 +667,8 @@ export function CashManagementPage() {
               created_at: o.created_at,
               amount: amt,
               type: 'payment',
+              payment_method: o.payment_method || 'cash',
+              customer_name: o.customer_name || '',
               notes: `Cash Order #${o.id.slice(0, 8)}`
             });
           }
@@ -2123,26 +2224,52 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
 
       {/* TRANSACTION ADJUSTMENT MODAL */}
       <Dialog open={!!editingTx} onOpenChange={(open) => !open && setEditingTx(null)}>
-        <DialogContent className="bg-white text-slate-900 border-slate-200 max-w-md rounded-3xl shadow-xl">
+        <DialogContent className="bg-white text-slate-900 border-slate-200 max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl shadow-xl">
           <DialogHeader>
             <DialogTitle className="text-lg font-black text-slate-900 flex items-center gap-2">
               <Pencil className="w-5 h-5 text-amber-600" /> Pelarasan Transaksi (Adjustment)
             </DialogTitle>
             <DialogDescription className="text-slate-500 text-xs">
-              Ubah jumlah atau kaedah bayaran bagi transaksi ini (hari ini, minggu lepas, atau bulan lepas). Setiap perubahan akan direkod dalam Audit Log & dicetak pada Daily Closing.
+              Ubah jumlah, kaedah bayaran (termasuk Split Bill), nama pelanggan, atau cetak semula resit. Setiap perubahan direkod dalam Audit Log & dicetak pada Daily Closing.
             </DialogDescription>
           </DialogHeader>
 
           {editingTx && (
             <div className="space-y-4 py-2">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono">
-                <div className="font-bold text-slate-900">
-                  {editingTx.order_id ? `Order #${String(editingTx.order_id).slice(0, 8)}` : (editingTx.notes || 'Transaksi')}
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-bold text-slate-900">
+                    {editingTx.order_id ? `Order #${String(editingTx.order_id).slice(0, 8)}` : (editingTx.notes || 'Transaksi')}
+                  </div>
+                  <div className="text-slate-500 mt-0.5">
+                    Tarikh: {new Date(editingTx.created_at).toLocaleString()}
+                  </div>
                 </div>
-                <div className="text-slate-500 mt-0.5">
-                  Tarikh: {new Date(editingTx.created_at).toLocaleString()}
-                </div>
+                {editingTx.order_id && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isReprintingTx}
+                    onClick={handleReprintTxBill}
+                    className="rounded-xl text-xs font-bold border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 shrink-0"
+                  >
+                    <Printer className="w-3.5 h-3.5 mr-1" /> {isReprintingTx ? 'Mencetak...' : 'Reprint Bill'}
+                  </Button>
+                )}
               </div>
+
+              {editingTx.order_id && (
+                <div>
+                  <label className="text-xs font-bold text-slate-700 uppercase block mb-1">Nama Pelanggan (Untuk Resit)</label>
+                  <Input
+                    value={editTxCustomerName}
+                    onChange={(e) => setEditTxCustomerName(e.target.value)}
+                    placeholder="Masukkan nama pelanggan jika diminta..."
+                    className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="text-xs font-bold text-slate-700 uppercase block mb-1">Jumlah Baharu (RM) *</label>
@@ -2156,18 +2283,82 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               </div>
 
               {editingTx.order_id && editingTx.type === 'payment' ? (
-                <div>
-                  <label className="text-xs font-bold text-slate-700 uppercase block mb-1">Kaedah Bayaran</label>
-                  <select
-                    value={editTxMethod}
-                    onChange={(e) => setEditTxMethod(e.target.value as any)}
-                    className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3 py-2 text-sm font-bold text-slate-900"
-                  >
-                    <option value="cash">💵 Tunai (Cash)</option>
-                    <option value="qr">📱 DuitNow QR</option>
-                    <option value="bank_transfer">🏦 Bank Transfer</option>
-                    <option value="card">💳 Kad (Card)</option>
-                  </select>
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-xs font-bold text-slate-700 uppercase block mb-1">Kaedah Bayaran</label>
+                    <select
+                      value={editTxMethod}
+                      onChange={(e) => setEditTxMethod(e.target.value as any)}
+                      className="w-full border border-slate-200 bg-slate-50 rounded-xl px-3 py-2 text-sm font-bold text-slate-900"
+                    >
+                      <option value="cash">💵 Tunai (Cash)</option>
+                      <option value="qr">📱 DuitNow QR</option>
+                      <option value="bank_transfer">🏦 Bank Transfer</option>
+                      <option value="card">💳 Kad (Card)</option>
+                      <option value="split">✂️ Split Bill (Bayaran Asing)</option>
+                    </select>
+                  </div>
+
+                  {editTxMethod === 'split' && (() => {
+                    const targetCents = Math.round((parseFloat(editTxAmount) || 0) * 100);
+                    const sumCents = editTxSplitRows.reduce((s, r) => s + Math.round((Number(r.amount) || 0) * 100), 0);
+                    const deltaCents = sumCents - targetCents;
+                    return (
+                      <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 space-y-2">
+                        <div className="flex justify-between items-center">
+                          <span className="text-xs font-bold text-slate-700">Pecahan Split Bill</span>
+                          <button
+                            type="button"
+                            onClick={() => setEditTxSplitRows(prev => [...prev, { amount: 0, method: 'cash' }])}
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-[11px] font-bold hover:bg-slate-100"
+                          >
+                            + Tambah
+                          </button>
+                        </div>
+                        {editTxSplitRows.map((row, idx) => (
+                          <div key={idx} className="flex gap-1.5 items-center">
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="0"
+                              value={row.amount || ''}
+                              onChange={(e) => {
+                                const val = parseFloat(e.target.value) || 0;
+                                setEditTxSplitRows(prev => prev.map((r, i) => i === idx ? { ...r, amount: val } : r));
+                              }}
+                              className="flex-1 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-mono font-bold bg-white"
+                            />
+                            <select
+                              value={row.method}
+                              onChange={(e) => {
+                                const val = e.target.value as 'cash' | 'qr' | 'bank_transfer' | 'card';
+                                setEditTxSplitRows(prev => prev.map((r, i) => i === idx ? { ...r, method: val } : r));
+                              }}
+                              className="border border-slate-200 rounded-xl px-2 py-1.5 text-xs font-bold bg-white"
+                            >
+                              <option value="cash">Tunai</option>
+                              <option value="qr">QR</option>
+                              <option value="bank_transfer">Transfer</option>
+                              <option value="card">Kad</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => setEditTxSplitRows(prev => prev.filter((_, i) => i !== idx))}
+                              className="text-rose-500 px-1.5 text-xs font-bold"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                        ))}
+                        <div className="text-[11px] font-mono flex justify-between pt-1 border-t border-slate-200">
+                          <span className="text-slate-500">Baki:</span>
+                          <span className={deltaCents === 0 ? 'font-bold text-emerald-600' : 'font-bold text-rose-600'}>
+                            {deltaCents === 0 ? '✓ Tepat' : `${deltaCents > 0 ? '+' : '-'}RM ${(Math.abs(deltaCents) / 100).toFixed(2)}`}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <div>
@@ -2226,7 +2417,9 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               <h2 className="text-base font-black uppercase tracking-wider">WARUNG J&J</h2>
               <p className="text-[10px] uppercase font-extrabold text-amber-900 tracking-wide">AYAM GORENG & IKAN GORENG</p>
               <p className="text-[10px] uppercase font-bold text-gray-600 pt-0.5">Daily Sales & Shift Report</p>
-              <p className="text-[10px] text-gray-500">Date: {todayDateStr} • Time: {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>
+              <p className="text-[10px] text-gray-500">
+                Date: {txDateFilter === 'custom' ? txCustomDate : txDateFilter === 'yesterday' ? new Date(Date.now() - 86400000).toLocaleDateString('en-CA') : txDateFilter === 'week' ? 'Last 7 Days' : txDateFilter === 'month' ? 'Last 30 Days' : todayDateStr} • Time: {new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </p>
               <p className="text-[10px] text-gray-700 font-bold">Staff / Juruwang: {dailyCash?.opened_by_name || staffName}</p>
             </div>
 
