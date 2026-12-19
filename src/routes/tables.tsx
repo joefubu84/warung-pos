@@ -241,7 +241,7 @@ function TablesPage() {
       const [{ data: tablesData }, { data: ordersData }] = await Promise.all([
         supabase.from('tables').select('*'),
         supabase.from('orders')
-          .select('id, table_id, status, total_amount, created_at')
+          .select('id, table_id, status, total_amount, created_at, customer_name')
           .eq('type', 'dine_in')
           .neq('status', 'completed')
       ]);
@@ -767,8 +767,8 @@ function TablesPage() {
                 </div>
                 <div className="relative z-10">
                   <h2 className="text-4xl font-black mb-1 font-mono">Table {selectedTable.table_number}</h2>
-                  <p className="text-white/90 font-black uppercase tracking-widest text-xs">
-                    {tableOrder ? 'Occupied' : 'Available'}
+                  <p className="text-white/95 font-black uppercase tracking-widest text-sm">
+                    {tableOrder ? (tableOrder.customer_name || 'Pelanggan') : 'Kosong'}
                   </p>
                 </div>
               </div>

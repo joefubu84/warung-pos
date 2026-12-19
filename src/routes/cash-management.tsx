@@ -91,6 +91,14 @@ export function CashManagementPage() {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [isExpenseModalOpen, setIsExpenseModalOpen] = useState(false);
   const [txDateFilter, setTxDateFilter] = useState<'today' | 'yesterday'>('today');
+  const [paymentBreakdown, setPaymentBreakdown] = useState({
+    cash: 0,
+    qr: 0,
+    bank_transfer: 0,
+    card: 0,
+    totalAllSales: 0,
+    orderCount: 0,
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Expense Management & Storage Tab Navigation
@@ -376,23 +384,78 @@ export function CashManagementPage() {
 
       const { data: ordersData } = await supabase
         .from('orders')
-        .select('id, created_at, total_amount, payment_method, paid, status')
+        .select('id, created_at, total_amount, payment_method, paid, status, payments(amount, payment_method)')
         .gte('created_at', rangeStart.toISOString())
         .lt('created_at', rangeEnd.toISOString())
         .eq('paid', true)
         .order('created_at', { ascending: false });
 
-      // Filter cash orders
-      const cashOrders = (ordersData || []).filter(o => 
-        o.payment_method === 'cash' || !o.payment_method
-      ).map(o => ({
-        id: o.id,
-        order_id: o.id,
-        created_at: o.created_at,
-        amount: Number(o.total_amount),
-        type: 'payment', // payment (+) or refund (-)
-        notes: `Cash Order #${o.id.slice(0, 8)}`
-      }));
+      // Compute exact payment breakdown across all channels (Cash, QR, Transfer, Card)
+      let pbCash = 0;
+      let pbQr = 0;
+      let pbTransfer = 0;
+      let pbCard = 0;
+      const cashOrders: any[] = [];
+
+      for (const o of (ordersData || []) as any[]) {
+        const orderPayments = Array.isArray(o.payments) && o.payments.length > 0 ? o.payments : null;
+        if (orderPayments) {
+          let orderCashPart = 0;
+          for (const p of orderPayments) {
+            const amt = Number(p.amount) || 0;
+            const m = String(p.payment_method || 'cash').toLowerCase();
+            if (m === 'qr' || m === 'duitnow' || m === 'ewallet') {
+              pbQr += amt;
+            } else if (m === 'bank_transfer' || m === 'transfer' || m === 'online') {
+              pbTransfer += amt;
+            } else if (m === 'card' || m === 'debit' || m === 'credit') {
+              pbCard += amt;
+            } else {
+              pbCash += amt;
+              orderCashPart += amt;
+            }
+          }
+          if (orderCashPart > 0) {
+            cashOrders.push({
+              id: o.id,
+              order_id: o.id,
+              created_at: o.created_at,
+              amount: orderCashPart,
+              type: 'payment',
+              notes: `Cash Order #${o.id.slice(0, 8)}`
+            });
+          }
+        } else {
+          const amt = Number(o.total_amount) || 0;
+          const m = String(o.payment_method || 'cash').toLowerCase();
+          if (m === 'qr' || m === 'duitnow' || m === 'ewallet') {
+            pbQr += amt;
+          } else if (m === 'bank_transfer' || m === 'transfer' || m === 'online') {
+            pbTransfer += amt;
+          } else if (m === 'card' || m === 'debit' || m === 'credit') {
+            pbCard += amt;
+          } else {
+            pbCash += amt;
+            cashOrders.push({
+              id: o.id,
+              order_id: o.id,
+              created_at: o.created_at,
+              amount: amt,
+              type: 'payment',
+              notes: `Cash Order #${o.id.slice(0, 8)}`
+            });
+          }
+        }
+      }
+
+      setPaymentBreakdown({
+        cash: pbCash,
+        qr: pbQr,
+        bank_transfer: pbTransfer,
+        card: pbCard,
+        totalAllSales: pbCash + pbQr + pbTransfer + pbCard,
+        orderCount: (ordersData || []).length,
+      });
 
       // Fetch recorded drawer expenses / pass-through transactions for the selected date range
       let expTransactions: any[] = [];
@@ -615,11 +678,18 @@ export function CashManagementPage() {
     .filter(t => t.type === 'refund')
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
-  const cashExpensesTotal = transactions
-    .filter(t => t.type?.startsWith('expense'))
+  const isTumpangTx = (t: any) =>
+    t.type === 'out' || String(t.notes || '').toLowerCase().includes('tumpang bayar');
+
+  const tumpangBayarTotal = transactions
+    .filter(isTumpangTx)
     .reduce((sum, t) => sum + Number(t.amount), 0);
 
-  const netCashIn = cashSalesTotal - cashExpensesTotal - cashRefundsTotal;
+  const cashExpensesTotal = transactions
+    .filter(t => t.type?.startsWith('expense') && !isTumpangTx(t))
+    .reduce((sum, t) => sum + Number(t.amount), 0);
+
+  const netCashIn = cashSalesTotal - cashExpensesTotal - tumpangBayarTotal - cashRefundsTotal;
   const expectedClosing = openingBalance + netCashIn;
 
   // Reconcile calculations inside Close Modal
@@ -787,12 +857,19 @@ export function CashManagementPage() {
     const message = `📊 *WARUNG J&J - DAILY SALES REPORT*
 📅 *Date:* ${todayDateStr}
 
-💰 *FINANCIAL SUMMARY*
-• *Gross Cash Sales:* RM ${cashSalesTotal.toFixed(2)}
+💰 *PECAHAN JUALAN (SEMUA KAEDAH)*
+• *Tunai (Cash):* RM ${paymentBreakdown.cash.toFixed(2)}
+• *DuitNow QR:* RM ${paymentBreakdown.qr.toFixed(2)}
+• *Bank Transfer:* RM ${paymentBreakdown.bank_transfer.toFixed(2)}
+• *Kad (Card):* RM ${paymentBreakdown.card.toFixed(2)}
+• *Jumlah Semua Jualan:* RM ${paymentBreakdown.totalAllSales.toFixed(2)}
+
+🧾 *PENGELUARAN & TUMPANG BAYAR*
+• *Tumpang Bayar Gerai Lain:* -RM ${tumpangBayarTotal.toFixed(2)}
 • *Cash Expenses:* -RM ${cashExpensesTotal.toFixed(2)}
 ${expenseTextDetails}
 • *Refunds / Returns:* -RM ${cashRefundsTotal.toFixed(2)}
-• *Net Cash In:* RM ${netCashIn.toFixed(2)}
+• *Net Cash In (Drawer):* RM ${netCashIn.toFixed(2)}
 
 💵 *CASH DRAWER RECONCILIATION*
 • *Opening Float:* RM ${openingBalance.toFixed(2)}
@@ -1741,6 +1818,33 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
             
             {/* SESSION SUMMARY BREAKDOWN */}
             <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2 text-xs">
+              <p className="font-black text-[11px] uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-200">
+                Pecahan Jualan Mengikut Bayaran
+              </p>
+              <div className="flex justify-between text-slate-600">
+                <span>💵 Tunai (Cash):</span>
+                <span className="font-bold text-emerald-700">RM {paymentBreakdown.cash.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>📱 DuitNow QR:</span>
+                <span className="font-bold text-rose-700">RM {paymentBreakdown.qr.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>🏦 Bank Transfer:</span>
+                <span className="font-bold text-indigo-700">RM {paymentBreakdown.bank_transfer.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-600">
+                <span>💳 Kad (Card):</span>
+                <span className="font-bold text-sky-700">RM {paymentBreakdown.card.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-900 font-black pt-1 border-t border-slate-200">
+                <span>Jumlah Semua Jualan:</span>
+                <span>RM {paymentBreakdown.totalAllSales.toFixed(2)}</span>
+              </div>
+
+              <p className="font-black text-[11px] uppercase tracking-wider text-slate-700 pt-2 pb-1 border-t border-slate-200">
+                Kiraan Laci Tunai (Cash Drawer)
+              </p>
               <div className="flex justify-between text-slate-500">
                 <span>Opening Balance:</span>
                 <span className="font-bold text-slate-900">RM {openingBalance.toFixed(2)}</span>
@@ -1748,6 +1852,14 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               <div className="flex justify-between text-slate-500">
                 <span>Cash Sales Today:</span>
                 <span className="font-bold text-emerald-600">+RM {cashSalesTotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-500">
+                <span>🥤 Tumpang Bayar Gerai Lain:</span>
+                <span className="font-bold text-amber-700">-RM {tumpangBayarTotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-slate-500">
+                <span>Cash Expenses:</span>
+                <span className="font-bold text-amber-700">-RM {cashExpensesTotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-slate-500">
                 <span>Refunds / Out:</span>
@@ -1858,10 +1970,38 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
             </div>
 
             <div className="space-y-1 pb-2 border-b border-dashed border-gray-300">
-              <p className="font-bold text-[11px] uppercase tracking-wider text-gray-800">Financial Summary</p>
+              <p className="font-bold text-[11px] uppercase tracking-wider text-gray-800">Pecahan Jualan (Sales Breakdown)</p>
+              <div className="flex justify-between">
+                <span>• Tunai (Cash):</span>
+                <span className="font-bold">RM {paymentBreakdown.cash.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>• DuitNow QR:</span>
+                <span className="font-bold">RM {paymentBreakdown.qr.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>• Bank Transfer:</span>
+                <span className="font-bold">RM {paymentBreakdown.bank_transfer.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>• Kad (Card):</span>
+                <span className="font-bold">RM {paymentBreakdown.card.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between font-black border-t border-gray-200 pt-1">
+                <span>JUMLAH SEMUA JUALAN:</span>
+                <span>RM {paymentBreakdown.totalAllSales.toFixed(2)}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1 pb-2 border-b border-dashed border-gray-300">
+              <p className="font-bold text-[11px] uppercase tracking-wider text-gray-800">Ringkasan Tunai & Pengeluaran</p>
               <div className="flex justify-between">
                 <span>Gross Cash Sales:</span>
                 <span className="font-bold">RM {cashSalesTotal.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-amber-800 font-bold">
+                <span>• Tumpang Bayar Gerai Lain:</span>
+                <span>-RM {tumpangBayarTotal.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-amber-800 font-bold">
                 <span>• Cash Expenses:</span>
@@ -1876,6 +2016,23 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
                 <span>RM {netCashIn.toFixed(2)}</span>
               </div>
             </div>
+
+            {/* ITEMIZED TUMPANG BAYAR GERAI LAIN */}
+            {transactions.filter(isTumpangTx).length > 0 && (
+              <div className="space-y-1 pb-2 border-b border-dashed border-gray-300">
+                <p className="font-bold text-[11px] uppercase tracking-wider text-amber-900">
+                  Tumpang Bayar Gerai Lain ({transactions.filter(isTumpangTx).length})
+                </p>
+                {transactions.filter(isTumpangTx).map((tp, i) => (
+                  <div key={tp.id || i} className="text-[10px] pl-1.5 border-l-2 border-amber-500 py-0.5 my-1 bg-amber-50/50">
+                    <div className="flex justify-between font-bold text-gray-900">
+                      <span className="truncate max-w-[200px]">{tp.notes || 'Tumpang Bayar'}</span>
+                      <span className="text-amber-900 font-mono">-RM {Number(tp.amount).toFixed(2)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* ITEMIZED CASH EXPENSES BREAKDOWN */}
             {transactions.filter(t => t.type?.startsWith('expense')).length > 0 && (

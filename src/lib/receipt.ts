@@ -243,11 +243,12 @@ export function generateReceiptHTML(
   <div class="order-banner">
     <div class="order-id">${orderPrefix}${orderIdShort}</div>
     <div class="order-type">${typeDisplay}</div>
+    ${order.customer_name ? `<div style="font-size: 13px; font-weight: 900; margin-top: 3px; text-transform: uppercase;">PELANGGAN: ${order.customer_name}</div>` : ''}
   </div>
 
   <div class="info-grid">
     <div>Masa:</div><div>${formattedTime} &nbsp;&nbsp; ${formattedDate}</div>
-    ${order.customer_name ? `<div>Pelanggan:</div><div>${order.customer_name}</div>` : ''}
+    ${order.customer_name ? `<div class="bold">Pelanggan:</div><div class="bold">${order.customer_name}</div>` : ''}
     <div>${cashierLabel}</div><div>${cashierName} (${totalItemCount} Item)</div>
   </div>
 

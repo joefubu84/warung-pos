@@ -367,7 +367,11 @@ export async function printOrderDirectThermal(
 
     // Customer & Metadata Info
     ESC_POS_COMMANDS.ALIGN_LEFT,
-    order.customer_name ? textToBytes(`Pelanggan: ${order.customer_name}\n`) : new Uint8Array([]),
+    ...(order.customer_name ? [
+      ESC_POS_COMMANDS.EMPHASIZE_ON,
+      textToBytes(`PELANGGAN: ${order.customer_name.toUpperCase()}\n`),
+      ESC_POS_COMMANDS.EMPHASIZE_OFF,
+    ] : []),
     textToBytes(formatTwoColumns(`Masa: ${timeStr}`, dateStr)),
     textToBytes(formatTwoColumns(`${cashierLabel} ${cashierName}`, `${totalItemCount} Item`)),
     textToBytes('================================\n'),

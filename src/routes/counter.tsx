@@ -619,7 +619,7 @@ const addSplitPayment = () => {
     setIsConfirmOpen(true);
   };
 
-  const handleSubmitOrder = async (paymentMethod: 'cash' | 'card' | 'unpaid' = 'unpaid') => {
+  const handleSubmitOrder = async (paymentMethod: 'cash' | 'card' | 'qr' | 'bank_transfer' | 'unpaid' = 'unpaid') => {
     if (cashStatus === 'NOT_OPENED') {
       const msg = 'Kaunter belum dibuka! Sila buka kaunter terlebih dahulu di Pengurusan Tunai.';
       setError(msg);
@@ -678,18 +678,28 @@ const addSplitPayment = () => {
 
       const newOrderId = resObj?.order_id || resObj?.id || resObj || 'order';
 
-      // Ensure container/tapau charges are reflected in orders.total_amount
-      // (place_order RPC computes subtotal from menu_items.price only)
+      // Ensure container/tapau charges & customer_name are always persisted on orders
       const totalContainerCharge = cart.reduce(
         (sum, item) => sum + (Number(item.containerCharge) || 0) * item.quantity,
         0
       );
-      if (totalContainerCharge > 0 && typeof newOrderId === 'string' && newOrderId !== 'order') {
-        const expectedTotal = Math.round(finalTotal * 100) / 100;
-        await supabase
-          .from('orders')
-          .update({ total_amount: expectedTotal })
-          .eq('id', newOrderId);
+      if (typeof newOrderId === 'string' && newOrderId !== 'order') {
+        const orderPatch: { total_amount?: number; customer_name?: string; payment_method?: string } = {};
+        if (totalContainerCharge > 0) {
+          orderPatch.total_amount = Math.round(finalTotal * 100) / 100;
+        }
+        if (customerName.trim()) {
+          orderPatch.customer_name = customerName.trim();
+        }
+        if (paymentMode === 'full' && paymentMethod !== 'unpaid') {
+          orderPatch.payment_method = paymentMethod;
+        }
+        if (Object.keys(orderPatch).length > 0) {
+          await supabase
+            .from('orders')
+            .update(orderPatch)
+            .eq('id', newOrderId);
+        }
       }
 
       // Record pass-through payout (e.g. customer paid RM17 QR for RM15 food + RM2 drink stall)
@@ -1574,77 +1584,84 @@ const addSplitPayment = () => {
 
       {/* DUITNOW QR PAYMENT MODAL */}
       <Dialog open={showDuitNowModal} onOpenChange={setShowDuitNowModal}>
-        <DialogContent className="max-w-sm bg-white border border-slate-200 text-slate-900 font-sans rounded-3xl p-6 text-center shadow-2xl">
+        <DialogContent className="w-[94vw] max-w-sm landscape:max-w-2xl sm:max-w-xl max-h-[92dvh] overflow-y-auto bg-white border border-slate-200 text-slate-900 font-sans rounded-3xl p-4 sm:p-6 text-center shadow-2xl">
           <DialogHeader className="p-0">
-            <DialogTitle className="text-xl font-black text-[#a6192e] flex items-center justify-center gap-2">
+            <DialogTitle className="text-lg sm:text-xl font-black text-[#a6192e] flex items-center justify-center gap-2">
               📱 Alliance Bank DuitNow QR
             </DialogTitle>
-            <DialogDescription className="text-xs text-slate-500 font-medium mt-1">
+            <DialogDescription className="text-xs text-slate-500 font-medium mt-0.5">
               Imbas untuk bayar ke J&J Cafe & Catering melalui DuitNow FPX / eWallet
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-4 py-3">
-            <div className="relative inline-block bg-white p-4 rounded-3xl border-4 border-[#a6192e] shadow-xl text-center">
+          <div className="flex flex-col landscape:flex-row sm:flex-row items-center justify-center gap-4 py-2">
+            <div className="relative inline-block shrink-0 bg-white p-3 rounded-3xl border-4 border-[#a6192e] shadow-xl text-center">
               {/* DuitNow Header */}
-              <div className="bg-[#a6192e] text-white text-xs font-black py-1.5 px-4 rounded-t-xl tracking-wider uppercase flex items-center justify-between mb-3">
-                <span className="flex items-center gap-1.5 font-sans">💳 DuitNow QR</span>
-                <span className="text-[10px] font-mono bg-white/20 px-2 py-0.5 rounded-full">Alliance Bank</span>
+              <div className="bg-[#a6192e] text-white text-[11px] font-black py-1 px-3 rounded-t-xl tracking-wider uppercase flex items-center justify-between gap-2 mb-2">
+                <span className="flex items-center gap-1 font-sans">💳 DuitNow QR</span>
+                <span className="text-[9px] font-mono bg-white/20 px-1.5 py-0.5 rounded-full">Alliance Bank</span>
               </div>
 
               {/* QR Code Container with Centered Warung J&J Logo */}
               <div className="relative inline-block">
-                <img src="/duitnow-qr.png" alt="Alliance Bank DuitNow QR" className="w-60 h-auto mx-auto rounded-lg" />
+                <img src="/duitnow-qr.png" alt="Alliance Bank DuitNow QR" className="w-48 sm:w-52 landscape:w-44 max-h-[44dvh] object-contain mx-auto rounded-lg" />
                 
                 {/* Centered Warung J&J Logo */}
-                <div className="absolute inset-0 flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                   <div className="bg-white p-1 rounded-xl shadow-md border-2 border-[#a6192e]">
-                    <img src="/warung-logo.png" alt="Warung J&J Logo" className="w-10 h-10 object-contain rounded-lg" />
+                    <img src="/warung-logo.png" alt="Warung J&J Logo" className="w-9 h-9 object-contain rounded-lg" />
                   </div>
                 </div>
               </div>
 
               {/* Merchant Details Footer */}
-              <div className="mt-3 pt-2 border-t border-gray-100 font-mono text-center">
-                <p className="text-xs font-black text-[#a6192e] uppercase tracking-wide">J&J CAFE & CATERING</p>
-                <p className="text-[10px] text-gray-500 font-bold">Alliance Bank Malaysia Berhad</p>
+              <div className="mt-2 pt-1.5 border-t border-gray-100 font-mono text-center">
+                <p className="text-[11px] font-black text-[#a6192e] uppercase tracking-wide">J&J CAFE & CATERING</p>
+                <p className="text-[9px] text-gray-500 font-bold">Alliance Bank Malaysia Berhad</p>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200 p-3.5 rounded-2xl font-mono text-center">
-              <span className="text-xs text-slate-400 uppercase tracking-wider block font-sans font-bold">Jumlah Tepat Pesanan</span>
-              <p className="text-2xl font-black text-slate-900 mt-0.5">RM {finalTotal.toFixed(2)}</p>
-            </div>
+            <div className="flex-1 w-full space-y-3">
+              <div className="bg-slate-50 border border-slate-200 p-3 rounded-2xl font-mono text-center">
+                <span className="text-xs text-slate-400 uppercase tracking-wider block font-sans font-bold">Jumlah Tepat Pesanan</span>
+                <p className="text-2xl font-black text-slate-900 mt-0.5">RM {(finalTotal + passThroughVal).toFixed(2)}</p>
+                {passThroughVal > 0 && (
+                  <p className="text-[11px] text-amber-700 font-sans font-bold mt-0.5">
+                    (Makanan RM {finalTotal.toFixed(2)} + Tumpang RM {passThroughVal.toFixed(2)})
+                  </p>
+                )}
+              </div>
 
-            <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-left">
-              <p className="text-xs text-amber-900 font-extrabold flex items-center gap-1.5">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                PERATURAN PENGESAHAN STAF:
-              </p>
-              <p className="text-[11px] text-amber-800/90 mt-1 leading-relaxed">
-                Sahkan kemasukan RM {finalTotal.toFixed(2)} di aplikasi BizSmart Alliance Bank J&J sebelum tekan sah bayar. Jangan hanya bergantung pada skrin telefon pelanggan.
-              </p>
+              <div className="bg-amber-50 border border-amber-200 p-3 rounded-2xl text-left">
+                <p className="text-xs text-amber-900 font-extrabold flex items-center gap-1.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  PERATURAN PENGESAHAN STAF:
+                </p>
+                <p className="text-[11px] text-amber-800/90 mt-1 leading-relaxed">
+                  Sahkan kemasukan RM {(finalTotal + passThroughVal).toFixed(2)} di aplikasi BizSmart Alliance Bank J&J sebelum tekan sah bayar.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-2 pt-1">
+                <Button
+                  onClick={() => {
+                    setShowDuitNowModal(false);
+                    handleSubmitOrder('qr');
+                  }}
+                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-2xl w-full text-sm shadow-md active:scale-95 transition-all cursor-pointer"
+                >
+                  ✅ SAHKAN BAYARAN DUITNOW QR
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => setShowDuitNowModal(false)}
+                  className="text-slate-400 hover:text-slate-700 text-xs font-bold"
+                >
+                  Batal
+                </Button>
+              </div>
             </div>
           </div>
-
-          <DialogFooter className="flex flex-col gap-2">
-            <Button
-              onClick={() => {
-                setShowDuitNowModal(false);
-                handleSubmitOrder('card');
-              }}
-              className="bg-emerald-600 hover:bg-emerald-500 text-white font-black py-3 rounded-2xl w-full text-sm shadow-md active:scale-95 transition-all cursor-pointer"
-            >
-              ✅ SAHKAN BAYARAN DUITNOW QR
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() => setShowDuitNowModal(false)}
-              className="text-slate-400 hover:text-slate-700 text-xs font-bold"
-            >
-              Batal
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
 
