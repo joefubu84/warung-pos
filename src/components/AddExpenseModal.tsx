@@ -38,6 +38,7 @@ interface AddExpenseModalProps {
   onSuccess: () => void;
   dailyCashId: string | null;
   storeId?: string | null;
+  defaultDate?: string;
 }
 
 export const EXPENSE_CATEGORIES = [
@@ -112,11 +113,18 @@ const compressImageForMobile = (rawFile: File): Promise<File> => {
   });
 };
 
-export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, storeId }: AddExpenseModalProps) {
+export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, storeId, defaultDate }: AddExpenseModalProps) {
   const [expenseType, setExpenseType] = useState<string>('fuel');
   const [amountInput, setAmountInput] = useState<string>('50.00');
   const [description, setDescription] = useState<string>('');
+  const [expenseDate, setExpenseDate] = useState<string>(() => defaultDate || new Date().toLocaleDateString('en-CA'));
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setExpenseDate(defaultDate || new Date().toLocaleDateString('en-CA'));
+    }
+  }, [isOpen, defaultDate]);
   const [staffName, setStaffName] = useState<string>('Cashier');
   const [userId, setUserId] = useState<string | null>(null);
 
@@ -325,6 +333,15 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
           .maybeSingle();
 
         const activeStoreId = storeData?.id || (storeId || 'default-store');
+        const todayStr = new Date().toLocaleDateString('en-CA');
+        let createdAtIso = new Date().toISOString();
+        if (expenseDate && expenseDate !== todayStr) {
+          const [y, m, d] = expenseDate.split('-').map(Number);
+          if (y && m && d) {
+            const customDt = new Date(y, m - 1, d, 12, 0, 0);
+            createdAtIso = customDt.toISOString();
+          }
+        }
 
         const { error: expErr } = await supabase
           .from('expenses')
@@ -332,6 +349,7 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
             store_id: activeStoreId,
             amount: numAmount,
             receipt_url: uploadedReceiptUrl || null,
+            created_at: createdAtIso,
             ai_extracted_data: ocrDetectedInfo ? (ocrDetectedInfo as any) : { category: expenseType, description: description.trim() }
           });
 
@@ -346,6 +364,14 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
       const categoryLabel = EXPENSE_CATEGORIES.find(c => c.id === expenseType)?.label || 'Expense';
       const receiptTag = uploadedReceiptUrl ? ` [RECEIPT_URL: ${uploadedReceiptUrl}]` : '';
       const formattedNotes = `[Expense: ${categoryLabel}] ${description.trim()} — Recorded by ${staffName}${receiptTag}`;
+      const todayStrForTx = new Date().toLocaleDateString('en-CA');
+      let txCreatedAtIso = new Date().toISOString();
+      if (expenseDate && expenseDate !== todayStrForTx) {
+        const [y, m, d] = expenseDate.split('-').map(Number);
+        if (y && m && d) {
+          txCreatedAtIso = new Date(y, m - 1, d, 12, 0, 0).toISOString();
+        }
+      }
 
       try {
         const { error } = await supabase
@@ -354,7 +380,8 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
             daily_cash_id: dailyCashId,
             amount: numAmount,
             type: `expense_${expenseType}`,
-            notes: formattedNotes
+            notes: formattedNotes,
+            created_at: txCreatedAtIso
           });
 
         if (error && error.code !== 'PGRST205') {
@@ -388,6 +415,19 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
             Catat wang tunai kecil (petty cash) yang dikeluarkan daripada laci tunai untuk pembelian kecemasan atau kos operasi.
           </DialogDescription>
         </DialogHeader>
+
+        {/* EXPENSE DATE PICKER */}
+        <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3 flex items-center justify-between gap-3">
+          <label className="text-xs font-bold uppercase tracking-wider text-amber-900">
+            📅 Tarikh Pengeluaran
+          </label>
+          <input
+            type="date"
+            value={expenseDate}
+            onChange={(e) => setExpenseDate(e.target.value)}
+            className="px-3 py-1.5 rounded-xl border border-amber-300 bg-white text-slate-900 text-xs font-bold font-mono"
+          />
+        </div>
 
         {/* RECEIPT CAPTURE & OCR SECTION */}
         <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200/80 space-y-3 font-sans">
