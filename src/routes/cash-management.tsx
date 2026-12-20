@@ -101,7 +101,17 @@ export function CashManagementPage() {
     totalAllSales: 0,
     orderCount: 0,
   });
+  const [deletedOrders, setDeletedOrders] = useState<any[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const formatPaymentSource = (tx: any) => {
+    const m = String(tx.payment_method || 'cash').toLowerCase();
+    if (tx.is_split || m === 'split') return '✂️ Split Bill';
+    if (m === 'qr' || m === 'duitnow' || m === 'ewallet') return '📱 DuitNow QR';
+    if (m === 'bank_transfer' || m === 'transfer' || m === 'online') return '🏦 Transfer';
+    if (m === 'card' || m === 'debit' || m === 'credit') return '💳 Card';
+    return '💵 Cash';
+  };
 
   // Expense Management & Storage Tab Navigation
   const [activeTab, setActiveTab] = useState<'register' | 'storage' | 'audit'>('register');
@@ -677,11 +687,14 @@ export function CashManagementPage() {
       const cashOrders: any[] = [];
 
       for (const o of (ordersData || []) as any[]) {
+        if (o.status === 'cancelled') continue;
         const orderPayments = paymentsByOrder.get(o.id) || null;
         if (orderPayments && orderPayments.length > 0) {
           let orderCashPart = 0;
+          let orderTotalPart = 0;
           for (const p of orderPayments) {
             const amt = Number(p.amount) || 0;
+            orderTotalPart += amt;
             const m = String(p.payment_method || 'cash').toLowerCase();
             if (m === 'qr' || m === 'duitnow' || m === 'ewallet') {
               pbQr += amt;
@@ -694,21 +707,23 @@ export function CashManagementPage() {
               orderCashPart += amt;
             }
           }
-          if (orderCashPart > 0) {
-            cashOrders.push({
-              id: o.id,
-              order_id: o.id,
-              created_at: o.created_at,
-              amount: orderCashPart,
-              type: 'payment',
-              payment_method: o.payment_method || 'cash',
-              customer_name: o.customer_name || '',
-              notes: `Cash Order #${o.id.slice(0, 8)}`
-            });
-          }
+          const isSplitOrder = orderPayments.length > 1;
+          cashOrders.push({
+            id: o.id,
+            order_id: o.id,
+            created_at: o.created_at,
+            amount: orderTotalPart || Number(o.total_amount) || 0,
+            cash_amount: orderCashPart,
+            type: 'payment',
+            is_split: isSplitOrder,
+            payment_method: isSplitOrder ? 'split' : (orderPayments[0]?.payment_method || o.payment_method || 'cash'),
+            customer_name: o.customer_name || '',
+            notes: `Order #${o.id.slice(0, 8)}`
+          });
         } else {
           const amt = Number(o.total_amount) || 0;
           const m = String(o.payment_method || 'cash').toLowerCase();
+          let orderCashPart = 0;
           if (m === 'qr' || m === 'duitnow' || m === 'ewallet') {
             pbQr += amt;
           } else if (m === 'bank_transfer' || m === 'transfer' || m === 'online') {
@@ -717,17 +732,20 @@ export function CashManagementPage() {
             pbCard += amt;
           } else {
             pbCash += amt;
-            cashOrders.push({
-              id: o.id,
-              order_id: o.id,
-              created_at: o.created_at,
-              amount: amt,
-              type: 'payment',
-              payment_method: o.payment_method || 'cash',
-              customer_name: o.customer_name || '',
-              notes: `Cash Order #${o.id.slice(0, 8)}`
-            });
+            orderCashPart = amt;
           }
+          cashOrders.push({
+            id: o.id,
+            order_id: o.id,
+            created_at: o.created_at,
+            amount: amt,
+            cash_amount: orderCashPart,
+            type: 'payment',
+            is_split: false,
+            payment_method: o.payment_method || 'cash',
+            customer_name: o.customer_name || '',
+            notes: `Order #${o.id.slice(0, 8)}`
+          });
         }
       }
 
@@ -802,7 +820,63 @@ export function CashManagementPage() {
         console.warn('expenses table query warning:', expTableEx);
       }
 
-      const combinedTransactions = [...cashOrders, ...expTransactions].sort((a, b) =>
+      // Fetch deleted orders from `order_edit_logs` and cancelled orders for admin visibility before closing
+      const deletedList: any[] = [];
+      try {
+        const { data: delLogs } = await supabase
+          .from('order_edit_logs')
+          .select('id, order_id, created_at, reason, before_total, changes')
+          .eq('action', 'delete')
+          .gte('created_at', rangeStart.toISOString())
+          .lt('created_at', rangeEnd.toISOString())
+          .order('created_at', { ascending: false });
+
+        for (const dl of (delLogs || []) as any[]) {
+          deletedList.push({
+            id: `del-${dl.id}`,
+            order_id: dl.order_id,
+            created_at: dl.created_at || new Date().toISOString(),
+            amount: Number(dl.before_total) || 0,
+            cash_amount: 0,
+            type: 'deleted',
+            reason: dl.reason || 'Dipadam',
+            notes: `DIPADAM (${dl.reason || 'Tiada sebab'})${dl.changes?.notes ? ` — ${dl.changes.notes}` : ''}`,
+          });
+        }
+      } catch (delErr) {
+        console.warn('order_edit_logs delete query warning:', delErr);
+      }
+
+      try {
+        const { data: cancelData } = await supabase
+          .from('orders')
+          .select('id, created_at, total_amount, payment_method, customer_name')
+          .eq('status', 'cancelled')
+          .gte('created_at', rangeStart.toISOString())
+          .lt('created_at', rangeEnd.toISOString())
+          .order('created_at', { ascending: false });
+
+        for (const co of (cancelData || []) as any[]) {
+          if (!deletedList.some((d) => d.order_id === co.id)) {
+            deletedList.push({
+              id: `cancel-${co.id}`,
+              order_id: co.id,
+              created_at: co.created_at || new Date().toISOString(),
+              amount: Number(co.total_amount) || 0,
+              cash_amount: 0,
+              type: 'deleted',
+              reason: 'Dibatalkan (Cancelled)',
+              notes: 'DIBATALKAN (Cancelled)',
+            });
+          }
+        }
+      } catch (cancelErr) {
+        console.warn('cancelled orders query warning:', cancelErr);
+      }
+
+      setDeletedOrders(deletedList);
+
+      const combinedTransactions = [...cashOrders, ...expTransactions, ...deletedList].sort((a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
       );
 
@@ -993,7 +1067,7 @@ export function CashManagementPage() {
   
   const cashSalesTotal = transactions
     .filter(t => t.type === 'payment')
-    .reduce((sum, t) => sum + Number(t.amount), 0);
+    .reduce((sum, t) => sum + Number(t.cash_amount ?? t.amount), 0);
   
   const cashRefundsTotal = transactions
     .filter(t => t.type === 'refund')
@@ -1534,7 +1608,7 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               {(() => {
                 const isOutTx = (t: any) => String(t.type || '').startsWith('expense') || t.type === 'out' || t.type === 'refund';
                 const totalIn = transactions
-                  .filter(t => !isOutTx(t))
+                  .filter(t => !isOutTx(t) && t.type !== 'deleted')
                   .reduce((s, t) => s + Number(t.amount || 0), 0);
                 const totalOut = transactions
                   .filter(isOutTx)
@@ -1574,29 +1648,46 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
                 <div className="divide-y divide-slate-200/80 max-h-80 overflow-y-auto">
                   {transactions.map((tx, idx) => {
                     const cleanNotes = tx.notes ? tx.notes.replace(/\[RECEIPT_URL:\s*[^\]]+\]/, '').trim() : '';
+                    const isDeleted = tx.type === 'deleted';
                     const isOut = String(tx.type || '').startsWith('expense') || tx.type === 'out' || tx.type === 'refund';
                     return (
-                      <div key={tx.id || idx} className="px-5 py-3 flex items-center justify-between gap-3 text-sm font-mono bg-white">
+                      <div key={tx.id || idx} className={`px-5 py-3 flex items-center justify-between gap-3 text-sm font-mono ${isDeleted ? 'bg-rose-50/70' : 'bg-white'}`}>
                         <div className="min-w-0">
-                          <p className="font-bold text-slate-900 truncate">
+                          <p className={`font-bold truncate ${isDeleted ? 'text-rose-700 line-through' : 'text-slate-900'}`}>
                             {tx.order_id ? `#${tx.order_id.slice(0, 8)}` : (cleanNotes || 'EXPENSE')}
+                            {tx.customer_name ? ` · ${tx.customer_name}` : ''}
                           </p>
-                          <p className="text-xs text-slate-500">
-                            {new Date(tx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {isOut ? 'Wang Keluar' : 'Wang Masuk'}
+                          <p className="text-xs text-slate-500 flex items-center gap-1.5 flex-wrap">
+                            <span>{new Date(tx.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                            <span>·</span>
+                            {isDeleted ? (
+                              <span className="text-rose-700 font-bold">🗑️ {cleanNotes || 'DIPADAM'}</span>
+                            ) : isOut ? (
+                              <span className="text-rose-600 font-bold">Wang Keluar</span>
+                            ) : (
+                              <>
+                                <span>Wang Masuk</span>
+                                <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">
+                                  {formatPaymentSource(tx)}
+                                </span>
+                              </>
+                            )}
                           </p>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className={`font-black ${isOut ? 'text-rose-600' : 'text-emerald-600'}`}>
-                            {isOut ? '-' : '+'}RM {Number(tx.amount).toFixed(2)}
+                          <span className={`font-black ${isDeleted ? 'text-rose-500 line-through' : isOut ? 'text-rose-600' : 'text-emerald-600'}`}>
+                            {isDeleted ? '' : isOut ? '-' : '+'}RM {Number(tx.amount).toFixed(2)}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => openTxEditor(tx)}
-                            className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                            title="Edit / Pelarasan Transaksi"
-                          >
-                            <Pencil className="w-3 h-3" /> Edit
-                          </button>
+                          {!isDeleted && (
+                            <button
+                              type="button"
+                              onClick={() => openTxEditor(tx)}
+                              className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                              title="Edit / Pelarasan Transaksi"
+                            >
+                              <Pencil className="w-3 h-3" /> Edit
+                            </button>
+                          )}
                         </div>
                       </div>
                     );
@@ -1727,7 +1818,7 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               {(() => {
                 const isOutTx = (t: any) => String(t.type || '').startsWith('expense') || t.type === 'out' || t.type === 'refund';
                 const totalIn = transactions
-                  .filter(t => !isOutTx(t))
+                  .filter(t => !isOutTx(t) && t.type !== 'deleted')
                   .reduce((s, t) => s + Number(t.amount || 0), 0);
                 const totalOut = transactions
                   .filter(isOutTx)
@@ -2721,6 +2812,24 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
                         Closing Balance: RM {Number(log.previous_values.closing_balance || 0).toFixed(2)} → RM {Number(log.new_values.closing_balance || 0).toFixed(2)}
                       </div>
                     )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* DELETED / CANCELLED ORDERS AUDIT SECTION */}
+            {deletedOrders.length > 0 && (
+              <div className="space-y-1 pt-2 pb-2 border-t-2 border-dashed border-black text-[9px] font-mono text-rose-800">
+                <p className="font-bold uppercase tracking-wider text-rose-900 text-[10px]">
+                  *** PESANAN DIPADAM / DIBATALKAN ({deletedOrders.length}) ***
+                </p>
+                {deletedOrders.map((dl, idx) => (
+                  <div key={dl.id || idx} className="pl-1 border-l-2 border-rose-600 py-0.5 my-1">
+                    <div className="flex justify-between font-bold">
+                      <span>Order #{String(dl.order_id || '').slice(0, 8)}</span>
+                      <span>RM {Number(dl.amount || 0).toFixed(2)}</span>
+                    </div>
+                    <div>Sebab: {dl.reason || 'Dipadam'} ({new Date(dl.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})</div>
                   </div>
                 ))}
               </div>
