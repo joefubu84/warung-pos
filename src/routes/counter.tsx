@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router';
 import { supabase } from '@/integrations/supabase/client';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { requireOrderingAuth } from '@/lib/auth-guard';
+import { getActiveStaffUser } from '@/lib/staff-access-config';
 import { getTodayCashStatus, CashStatus } from '@/lib/cash-guard';
 import { ReopenRegisterModal } from '@/components/ReopenRegisterModal';
 import { 
@@ -131,6 +132,9 @@ const addSplitPayment = () => {
   const [closedAtTime, setClosedAtTime] = useState<string | null>(initialCashStatus?.closedAt || null);
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
   const [showDuitNowModal, setShowDuitNowModal] = useState(false);
+  const [adminCompactTab, setAdminCompactTab] = useState<'menu' | 'cart'>('menu');
+  const activeStaffUser = typeof window !== 'undefined' ? getActiveStaffUser() : null;
+  const isAdminUser = activeStaffUser?.role === 'admin';
   const [isOnlineOrderingEnabled, setIsOnlineOrderingEnabled] = useState<boolean>(true);
   const [isUpdatingOnlineStatus, setIsUpdatingOnlineStatus] = useState<boolean>(false);
   const [isStockModalOpen, setIsStockModalOpen] = useState(false);
@@ -794,33 +798,39 @@ const addSplitPayment = () => {
   return (
     <div className="h-screen w-full bg-[#e6ebf0] text-slate-900 overflow-hidden flex flex-col font-sans selection:bg-orange-500 selection:text-white">
       
-      {/* MOBILE WARNING OVERLAY */}
-      <div className="md:hidden fixed inset-0 bg-white/95 backdrop-blur-md text-slate-900 z-50 flex flex-col items-center justify-center p-8 text-center">
-        <div className="w-16 h-16 rounded-3xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center mb-4 text-orange-600">
-          <ShoppingCart className="w-8 h-8" />
+      {/* MOBILE WARNING OVERLAY (Non-Admin Only) */}
+      {!isAdminUser && (
+        <div className="md:hidden fixed inset-0 bg-white/95 backdrop-blur-md text-slate-900 z-50 flex flex-col items-center justify-center p-8 text-center">
+          <div className="w-16 h-16 rounded-3xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center mb-4 text-orange-600">
+            <ShoppingCart className="w-8 h-8" />
+          </div>
+          <h1 className="text-2xl font-black mb-2 tracking-tight text-slate-900 font-heading">Peranti Tablet Diperlukan</h1>
+          <p className="text-sm text-slate-600 mb-8 max-w-xs leading-relaxed font-medium">Antaramuka POS Kaunter memerlukan skrin bersaiz 8 inci ke atas dalam mod melintang (landscape) bagi operasi pantas juruwang.</p>
+          <a href="/orders" className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-500/30 transition-all font-heading">
+            Buka Pengurusan Pesanan (/orders)
+          </a>
         </div>
-        <h1 className="text-2xl font-black mb-2 tracking-tight text-slate-900 font-heading">Peranti Tablet Diperlukan</h1>
-        <p className="text-sm text-slate-600 mb-8 max-w-xs leading-relaxed font-medium">Antaramuka POS Kaunter memerlukan skrin bersaiz 8 inci ke atas dalam mod melintang (landscape) bagi operasi pantas juruwang.</p>
-        <a href="/orders" className="bg-orange-500 hover:bg-orange-600 text-white px-6 py-3 rounded-2xl font-black text-sm shadow-lg shadow-orange-500/30 transition-all font-heading">
-          Buka Pengurusan Pesanan (/orders)
-        </a>
-      </div>
+      )}
 
-      {/* PORTRAIT WARNING */}
-      <style dangerouslySetInnerHTML={{__html: `
-        @media screen and (orientation: portrait) and (min-width: 768px) {
-          #portrait-blocker { display: flex !important; }
-          #pos-layout { display: none !important; }
-        }
-      `}} />
+      {/* PORTRAIT WARNING (Non-Admin Only) */}
+      {!isAdminUser && (
+        <>
+          <style dangerouslySetInnerHTML={{__html: `
+            @media screen and (orientation: portrait) and (min-width: 768px) {
+              #portrait-blocker { display: flex !important; }
+              #pos-layout { display: none !important; }
+            }
+          `}} />
 
-      <div id="portrait-blocker" className="hidden fixed inset-0 bg-white/95 backdrop-blur-md text-slate-900 z-50 flex-col items-center justify-center p-8 text-center">
-        <div className="w-16 h-16 rounded-3xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center mb-4 text-orange-600">
-          <Radio className="w-8 h-8 animate-pulse" />
-        </div>
-        <h1 className="text-2xl font-black mb-2 tracking-tight text-slate-900 font-heading">Sila Putar Peranti (Landscape)</h1>
-        <p className="text-sm text-slate-600 font-medium">Sistem POS Kaunter direka khas untuk paparan melintang.</p>
-      </div>
+          <div id="portrait-blocker" className="hidden fixed inset-0 bg-white/95 backdrop-blur-md text-slate-900 z-50 flex-col items-center justify-center p-8 text-center">
+            <div className="w-16 h-16 rounded-3xl bg-orange-500/20 border border-orange-500/40 flex items-center justify-center mb-4 text-orange-600">
+              <Radio className="w-8 h-8 animate-pulse" />
+            </div>
+            <h1 className="text-2xl font-black mb-2 tracking-tight text-slate-900 font-heading">Sila Putar Peranti (Landscape)</h1>
+            <p className="text-sm text-slate-600 font-medium">Sistem POS Kaunter direka khas untuk paparan melintang.</p>
+          </div>
+        </>
+      )}
 
       {/* POS LAYOUT (LANDSCAPE ONLY) */}
       <div id="pos-layout" className="flex-1 flex flex-col h-full overflow-hidden relative">
@@ -1054,8 +1064,8 @@ const addSplitPayment = () => {
         {/* MAIN SPLIT VIEW */}
         <div className={`flex-1 flex overflow-hidden ${cashStatus !== 'OPEN' ? 'opacity-40 pointer-events-none select-none' : ''}`}>
           
-          {/* LEFT: MENU GRID (60%) */}
-          <div className="w-[60%] bg-[#e6ebf0] flex flex-col border-r border-slate-200/90 relative">
+          {/* LEFT: MENU GRID (60% on desktop/landscape, full width on compact admin) */}
+          <div className={`${isAdminUser && adminCompactTab === 'cart' ? 'hidden lg:flex' : 'flex'} w-full lg:w-[60%] bg-[#e6ebf0] flex-col border-r border-slate-200/90 relative`}>
             
             {/* STICKY SEARCH BAR CONTAINER */}
             <div className="sticky top-0 z-10 bg-white/95 backdrop-blur-md border-b border-slate-200/90 p-3 shrink-0 shadow-2xs">
@@ -1147,8 +1157,8 @@ const addSplitPayment = () => {
             </div>
           </div>
 
-          {/* RIGHT: CART & ACTIONS (40%) */}
-          <div className="w-[40%] bg-white flex flex-col h-full overflow-hidden border-l border-slate-200/90 shadow-xl">
+          {/* RIGHT: CART & ACTIONS (40% on desktop/landscape, full width on compact admin) */}
+          <div className={`${isAdminUser && adminCompactTab === 'menu' ? 'hidden lg:flex' : 'flex'} w-full lg:w-[40%] bg-white flex-col h-full overflow-hidden border-l border-slate-200/90 shadow-xl`}>
             
             {/* Order Configuration */}
             <div className="p-4 border-b border-slate-200/90 bg-[#fafaf9] shrink-0">
@@ -1388,6 +1398,35 @@ const addSplitPayment = () => {
 
           </div>
         </div>
+
+        {/* ADMIN MOBILE / PORTRAIT BOTTOM SWITCHER */}
+        {isAdminUser && (
+          <div className="lg:hidden shrink-0 bg-white border-t border-slate-200 p-2 flex gap-2 shadow-lg z-30">
+            <button
+              type="button"
+              onClick={() => setAdminCompactTab('menu')}
+              className={`flex-1 py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all cursor-pointer ${
+                adminCompactTab === 'menu'
+                  ? 'bg-orange-500 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              🍽️ Menu
+            </button>
+            <button
+              type="button"
+              onClick={() => setAdminCompactTab('cart')}
+              className={`flex-1 py-2.5 rounded-xl font-black text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                adminCompactTab === 'cart'
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <ShoppingCart className="w-4 h-4" />
+              Bakul ({cart.reduce((s, i) => s + i.quantity, 0)}) · RM {(cartTotal + passThroughVal).toFixed(2)}
+            </button>
+          </div>
+        )}
       </div>
 
       
