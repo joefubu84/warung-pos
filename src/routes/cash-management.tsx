@@ -566,19 +566,22 @@ export function CashManagementPage() {
         }
       }
 
-      // Fetch today's daily_cash session with fallback
+      // Fetch today's daily_cash session with fallback (identical to cash-guard.ts)
       let cashData: any = null;
       try {
         const { data, error } = await supabase
           .from('daily_cash')
           .select('*')
           .eq('date', todayDateStr)
-          .maybeSingle();
+          .order('created_at', { ascending: false })
+          .limit(1);
 
-        if (!error && data) {
-          cashData = data;
-        } else if (error && (error.code === 'PGRST205' || error.message?.includes('daily_cash'))) {
-          // Fallback to cash_sessions table (which exists in Supabase)
+        if (!error && data && data[0]) {
+          cashData = data[0];
+        }
+
+        if (!cashData) {
+          // Fallback to cash_sessions table (always check if daily_cash has no row for today)
           const { data: sessionData } = await supabase
             .from('cash_sessions')
             .select('*')
