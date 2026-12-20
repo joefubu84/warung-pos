@@ -975,30 +975,33 @@ const addSplitPayment = () => {
         )}
 
         {/* TOP ACTION BAR */}
-        <div className={`h-16 bg-white/95 backdrop-blur-md border-b border-slate-200/90 px-5 flex justify-between items-center shadow-2xs z-20 shrink-0 ${cashStatus !== 'OPEN' ? 'opacity-50 pointer-events-none' : ''}`}>
-          <div className="flex items-center gap-3">
+        <div className={`min-h-14 py-2 px-3 sm:px-5 bg-white/95 backdrop-blur-md border-b border-slate-200/90 flex flex-wrap justify-between items-center gap-2 shadow-2xs z-20 shrink-0 ${cashStatus !== 'OPEN' ? 'opacity-50 pointer-events-none' : ''}`}>
+          <div className="hidden md:flex items-center gap-3">
             <img src="/logo.png" alt="Warung J&J Logo" className="w-9 h-9 rounded-full object-cover border-2 border-orange-500 shadow-2xs" />
             <div>
               <h1 className="text-lg font-black text-slate-900 tracking-tight leading-none">Warung J&J POS</h1>
               <span className="text-[11px] text-slate-400 font-semibold">Sistem Kaunter & Daftar Pesanan</span>
             </div>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1.5 sm:gap-3 flex-wrap w-full md:w-auto justify-between md:justify-end">
             {/* ONLINE ORDERS LIVE TOGGLE */}
             <button
               type="button"
               onClick={handleToggleOnlineOrders}
               disabled={isUpdatingOnlineStatus}
-              className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-black transition-all border shadow-2xs active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap shrink-0 transition-all border shadow-2xs active:scale-95 cursor-pointer ${
                 isOnlineOrderingEnabled
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
                   : 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100 ring-2 ring-rose-300/50'
               }`}
               title="Klik untuk Buka atau Tutup Pesanan Online (Delivery & QR Order)"
             >
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isOnlineOrderingEnabled ? 'bg-emerald-500' : 'bg-rose-500'}`} />
-              <span className="tracking-tight">
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isOnlineOrderingEnabled ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+              <span className="tracking-tight hidden sm:inline">
                 {isOnlineOrderingEnabled ? '🟢 Pesanan Online: BUKA' : '🔴 Pesanan Online: TUTUP'}
+              </span>
+              <span className="tracking-tight sm:hidden">
+                {isOnlineOrderingEnabled ? 'Online: BUKA' : 'Online: TUTUP'}
               </span>
             </button>
 
@@ -1006,22 +1009,22 @@ const addSplitPayment = () => {
             <button
               type="button"
               onClick={() => setIsStockModalOpen(true)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black transition-all border shadow-2xs active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap shrink-0 transition-all border shadow-2xs active:scale-95 cursor-pointer ${
                 soldOutCount > 0
                   ? 'bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100 ring-1 ring-rose-200'
                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white hover:border-orange-300'
               }`}
               title="Klik untuk Pantau & Tukar Status Stok Pantas (86 / Sold Out)"
             >
-              <Flame className={`w-3.5 h-3.5 ${soldOutCount > 0 ? 'text-rose-600 animate-pulse' : 'text-orange-500'}`} />
+              <Flame className={`w-3.5 h-3.5 shrink-0 ${soldOutCount > 0 ? 'text-rose-600 animate-pulse' : 'text-orange-500'}`} />
               <span className="tracking-tight hidden sm:inline">Urus Stok (86)</span>
               <span className="tracking-tight sm:hidden">Stok</span>
               {soldOutCount > 0 ? (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-rose-600 text-white">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-rose-600 text-white">
                   {soldOutCount} Habis
                 </span>
               ) : (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">
                   Ada
                 </span>
               )}
@@ -1031,7 +1034,7 @@ const addSplitPayment = () => {
             <button
               type="button"
               onClick={toggleFullscreen}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black transition-all border shadow-2xs active:scale-95 cursor-pointer ${
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] sm:text-xs font-black whitespace-nowrap shrink-0 transition-all border shadow-2xs active:scale-95 cursor-pointer ${
                 isFullscreen
                   ? 'bg-orange-50 text-orange-800 border-orange-300 hover:bg-orange-100'
                   : 'bg-slate-900 text-white border-slate-800 hover:bg-slate-800'
@@ -1040,12 +1043,12 @@ const addSplitPayment = () => {
             >
               {isFullscreen ? (
                 <>
-                  <Minimize className="w-3.5 h-3.5 text-orange-600" />
+                  <Minimize className="w-3.5 h-3.5 text-orange-600 shrink-0" />
                   <span className="tracking-tight hidden sm:inline">Keluar Skrin Penuh</span>
                 </>
               ) : (
                 <>
-                  <Maximize className="w-3.5 h-3.5 text-orange-400" />
+                  <Maximize className="w-3.5 h-3.5 text-orange-400 shrink-0" />
                   <span className="tracking-tight hidden sm:inline">Skrin Penuh (Kiosk)</span>
                 </>
               )}
@@ -1054,9 +1057,11 @@ const addSplitPayment = () => {
             <button 
               onClick={clearCart}
               disabled={cart.length === 0}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full text-xs font-extrabold transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs cursor-pointer"
+              className="flex items-center gap-1 px-2.5 sm:px-3.5 py-1.5 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-full text-[11px] sm:text-xs font-extrabold whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" /> Kosongkan Bakul
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Kosongkan Bakul</span>
+              <span className="sm:hidden">Kosong</span>
             </button>
           </div>
         </div>

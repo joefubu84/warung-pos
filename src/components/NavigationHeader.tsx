@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from '@tanstack/react-router';
 import { getNavOrderConfig, NavItemConfig } from '@/lib/addons-config';
-import { SlidersHorizontal, LogOut, UserCheck } from 'lucide-react';
+import { SlidersHorizontal, LogOut, UserCheck, Menu, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { clearStaffPinSession } from '@/lib/auth-state';
 import { NavCustomizerModal } from './NavCustomizerModal';
@@ -18,7 +18,12 @@ export function NavigationHeader() {
   const [navItems, setNavItems] = useState<NavItemConfig[]>(getNavOrderConfig());
   const [activeStaff, setActiveStaff] = useState<StaffUser | null>(getActiveStaffUser());
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [lang, setLang] = useAppLang();
+
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
 
   useEffect(() => {
     const handleNavUpdate = () => setNavItems(getNavOrderConfig());
@@ -71,8 +76,26 @@ export function NavigationHeader() {
             <img src="/logo.png" alt="Warung J&J Logo" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover border-2 border-orange-500 shadow-xs shrink-0" />
           </Link>
 
-          {/* TOP NAVIGATION LINKS (Filtered by Admin-configured Permissions) */}
-          <nav className="flex-1 min-w-0 flex items-center gap-1 sm:gap-1.5 overflow-x-auto scrollbar-none py-0.5">
+          {/* MOBILE HAMBURGER TRIGGER (< md) */}
+          <div className="flex-1 min-w-0 flex md:hidden items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(prev => !prev)}
+              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-orange-500 text-white text-xs font-black shadow-xs active:scale-95 transition-all cursor-pointer"
+              aria-label="Toggle Menu"
+            >
+              {isMobileMenuOpen ? <X className="w-4 h-4 shrink-0" /> : <Menu className="w-4 h-4 shrink-0" />}
+              <span className="truncate max-w-[130px]">
+                {(() => {
+                  const curr = visibleItems.find(i => i.path === location.pathname);
+                  return curr ? `${curr.emoji} ${NAV_LABELS[curr.path]?.[lang] || curr.label}` : 'Menu';
+                })()}
+              </span>
+            </button>
+          </div>
+
+          {/* DESKTOP/TABLET TOP NAVIGATION LINKS (>= md) */}
+          <nav className="hidden md:flex flex-1 min-w-0 items-center gap-1.5 overflow-x-auto scrollbar-none py-0.5">
             {visibleItems.map((item) => {
               const isActive = location.pathname === item.path;
 
@@ -80,16 +103,14 @@ export function NavigationHeader() {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-1.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all duration-150 whitespace-nowrap active:scale-95 touch-manipulation shrink-0 ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-bold transition-all duration-150 whitespace-nowrap active:scale-95 touch-manipulation shrink-0 ${
                     isActive
                       ? 'bg-orange-500 text-white shadow-xs ring-1 ring-orange-400 font-black'
                       : 'text-slate-600 hover:bg-orange-50 hover:text-orange-600'
                   }`}
                 >
                   <span className="text-base leading-none">{item.emoji}</span>
-                  <span className={isActive ? 'inline' : 'hidden md:inline'}>
-                    {NAV_LABELS[item.path]?.[lang] || item.label}
-                  </span>
+                  <span>{NAV_LABELS[item.path]?.[lang] || item.label}</span>
                 </Link>
               );
             })}
@@ -147,6 +168,30 @@ export function NavigationHeader() {
           </div>
         </div>
       </header>
+
+      {/* MOBILE SCROLLABLE HAMBURGER DROPDOWN */}
+      {isMobileMenuOpen && (
+        <div className="md:hidden fixed inset-x-0 top-[52px] z-50 bg-white/98 backdrop-blur-md border-b border-slate-200 shadow-2xl max-h-[72dvh] overflow-y-auto p-3 space-y-1.5">
+          {visibleItems.map((item) => {
+            const isActive = location.pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`flex items-center gap-3 px-4 py-3 rounded-2xl text-sm font-bold transition-all ${
+                  isActive
+                    ? 'bg-orange-500 text-white font-black shadow-xs'
+                    : 'bg-slate-50 text-slate-800 hover:bg-orange-50 hover:text-orange-700'
+                }`}
+              >
+                <span className="text-lg leading-none">{item.emoji}</span>
+                <span>{NAV_LABELS[item.path]?.[lang] || item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {/* DRAG & DROP CUSTOMIZER MODAL */}
       <NavCustomizerModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} />
