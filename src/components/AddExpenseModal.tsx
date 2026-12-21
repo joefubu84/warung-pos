@@ -350,8 +350,7 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
             amount: numAmount,
             receipt_url: uploadedReceiptUrl || null,
             created_at: createdAtIso,
-            ai_extracted_data: ocrDetectedInfo ? (ocrDetectedInfo as any) : { category: expenseType, description: description.trim() }
-          });
+          } as any);
 
         if (expErr) {
           console.warn("Expenses table insert warning:", expErr);
@@ -373,25 +372,34 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
         }
       }
 
-      try {
-        const { error } = await supabase
+      const txPayload = {
+        daily_cash_id: dailyCashId,
+        amount: numAmount,
+        type: `expense_${expenseType}`,
+        notes: formattedNotes,
+        created_at: txCreatedAtIso
+      };
+
+      let { error: txInsertErr } = await supabase
+        .from('cash_transactions')
+        .insert(txPayload);
+
+      // If dailyCashId is from cash_sessions fallback (not in daily_cash), retry with daily_cash_id: null
+      if (txInsertErr && txInsertErr.code === '23503') {
+        const retryRes = await supabase
           .from('cash_transactions')
           .insert({
-            daily_cash_id: dailyCashId,
-            amount: numAmount,
-            type: `expense_${expenseType}`,
-            notes: formattedNotes,
-            created_at: txCreatedAtIso
+            ...txPayload,
+            daily_cash_id: null
           });
-
-        if (error && error.code !== 'PGRST205') {
-          console.warn("cash_transactions warning:", error);
-        }
-      } catch (txErr) {
-        console.warn("cash_transactions notice:", txErr);
+        txInsertErr = retryRes.error;
       }
 
-      toast.success(`Expense of RM ${numAmount.toFixed(2)} recorded & saved to expenses table!`);
+      if (txInsertErr) {
+        throw new Error(`Gagal simpan pengeluaran ke pangkalan data: ${txInsertErr.message}`);
+      }
+
+      toast.success(`Pengeluaran RM ${numAmount.toFixed(2)} berjaya disimpan!`);
       setAmountInput('50.00');
       setDescription('');
       handleDiscardReceipt();

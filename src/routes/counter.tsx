@@ -707,10 +707,11 @@ const addSplitPayment = () => {
       }
 
       // Record pass-through payout (e.g. customer paid RM17 QR for RM15 food + RM2 drink stall)
-      if (passThroughVal > 0 && storeId) {
+      if (passThroughVal > 0) {
         try {
           await supabase.from('cash_transactions').insert({
-            store_id: storeId,
+            daily_cash_id: null,
+            order_id: typeof newOrderId === 'string' && newOrderId !== 'order' ? newOrderId : null,
             type: 'out',
             amount: Math.round(passThroughVal * 100) / 100,
             notes: `Tumpang Bayar (${passThroughNote.trim() || 'Gerai Lain'}) - Order #${String(newOrderId).slice(0, 8)}`,
