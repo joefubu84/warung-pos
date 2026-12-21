@@ -275,11 +275,6 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!dailyCashId) {
-      toast.error("Please open the cash register float for today before recording expenses.");
-      return;
-    }
-
     const numAmount = parseFloat(amountInput);
     if (isNaN(numAmount) || numAmount <= 0) {
       toast.error("Please enter a valid expense amount greater than RM 0");
