@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
 import { getFriendlyErrorMessage } from '@/lib/error-utils';
+import { getActiveStaffUser } from '@/lib/staff-access-config';
 import Tesseract from 'tesseract.js';
 import { 
   DollarSign, 
@@ -125,7 +126,10 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
       setExpenseDate(defaultDate || new Date().toLocaleDateString('en-CA'));
     }
   }, [isOpen, defaultDate]);
-  const [staffName, setStaffName] = useState<string>('Cashier');
+  const [staffName, setStaffName] = useState<string>(() => {
+    const active = typeof window !== 'undefined' ? getActiveStaffUser() : null;
+    return active?.name || 'Staff';
+  });
   const [userId, setUserId] = useState<string | null>(null);
 
   // Receipt & OCR states
@@ -137,6 +141,11 @@ export function AddExpenseModal({ isOpen, onClose, onSuccess, dailyCashId, store
 
   useEffect(() => {
     async function loadUser() {
+      const activeStaff = typeof window !== 'undefined' ? getActiveStaffUser() : null;
+      if (activeStaff?.name) {
+        setStaffName(activeStaff.name);
+      }
+
       const { data: { session } } = await supabase.auth.getSession();
       if (session) {
         setUserId(session.user.id);
