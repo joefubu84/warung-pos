@@ -130,6 +130,9 @@ export function CashManagementPage() {
   const [editTxReason, setEditTxReason] = useState<string>('');
   const [isSavingTxEdit, setIsSavingTxEdit] = useState(false);
   const [isReprintingTx, setIsReprintingTx] = useState(false);
+  const [deletingTx, setDeletingTx] = useState<any | null>(null);
+  const [deleteTxReason, setDeleteTxReason] = useState<string>('');
+  const [isDeletingTx, setIsDeletingTx] = useState(false);
   const [adjustmentLogs, setAdjustmentLogs] = useState<any[]>(() => {
     if (typeof window === 'undefined') return [];
     try {
@@ -351,6 +354,93 @@ export function CashManagementPage() {
       toast.error(err?.message || 'Gagal menyimpan pelarasan transaksi.');
     } finally {
       setIsSavingTxEdit(false);
+    }
+  };
+
+  const handleDeleteTransaction = async () => {
+    if (!deletingTx) return;
+    if (!deleteTxReason.trim()) {
+      toast.error('Sila masukkan sebab pemadaman (Wajib untuk Audit Log).');
+      return;
+    }
+    setIsDeletingTx(true);
+    try {
+      const targetRef = deletingTx.order_id
+        ? `Order #${String(deletingTx.order_id).slice(0, 8)}`
+        : (deletingTx.notes ? deletingTx.notes.replace(/\[RECEIPT_URL:\s*[^\]]+\]/, '').trim() : 'Transaksi');
+      const delAmount = Math.round((Number(deletingTx.amount) || 0) * 100) / 100;
+
+      if (deletingTx.order_id && deletingTx.type === 'payment') {
+        const { error: ordErr } = await supabase
+          .from('orders')
+          .update({ status: 'cancelled', paid: false })
+          .eq('id', deletingTx.order_id);
+        if (ordErr) throw ordErr;
+        await supabase.from('payments').delete().eq('order_id', deletingTx.order_id);
+      } else if (deletingTx.source_table === 'expenses') {
+        const { error: expErr } = await supabase
+          .from('expenses')
+          .delete()
+          .eq('id', deletingTx.id);
+        if (expErr) throw expErr;
+      } else {
+        const { error: txErr } = await supabase
+          .from('cash_transactions')
+          .delete()
+          .eq('id', deletingTx.id);
+        if (txErr) throw txErr;
+      }
+
+      // Persist permanent delete audit log into Supabase `cash_transactions` (type: 'audit_delete')
+      const auditPayload = {
+        target_ref: targetRef,
+        reason: deleteTxReason.trim(),
+        deleted_by: staffName || 'Admin',
+        original_type: deletingTx.type || 'payment',
+        deleted_at: new Date().toISOString(),
+      };
+      const { error: auditErr } = await supabase
+        .from('cash_transactions')
+        .insert({
+          daily_cash_id: null,
+          order_id: deletingTx.order_id || null,
+          amount: delAmount,
+          type: 'audit_delete',
+          notes: JSON.stringify(auditPayload),
+          created_at: deletingTx.created_at || new Date().toISOString(),
+        });
+      if (auditErr) throw auditErr;
+
+      const logEntry = {
+        id: `del-${Date.now()}`,
+        edited_at: new Date().toISOString(),
+        edited_by_name: staffName || 'Admin',
+        target_ref: `[DIPADAM] ${targetRef}`,
+        old_amount: delAmount,
+        new_amount: 0,
+        payment_method: null,
+        change_reason: deleteTxReason.trim(),
+      };
+      const nextLogs = [logEntry, ...adjustmentLogs].slice(0, 50);
+      setAdjustmentLogs(nextLogs);
+      try {
+        localStorage.setItem('warung_cash_adjustment_logs', JSON.stringify(nextLogs));
+      } catch {}
+
+      setDeletingTx(null);
+      setDeleteTxReason('');
+      await fetchData();
+      toast.success('✅ Transaksi dipadam & direkod dalam Audit Log Supabase!', {
+        duration: 8000,
+        action: {
+          label: '🖨️ Reprint Daily Closing',
+          onClick: () => setIsPrintModalOpen(true),
+        },
+      });
+    } catch (err: any) {
+      toast.error(err?.message || 'Gagal memadam transaksi di Supabase.');
+    } finally {
+      setIsDeletingTx(false);
     }
   };
   const [deletingExpense, setDeletingExpense] = useState<any | null>(null);
@@ -758,8 +848,9 @@ export function CashManagementPage() {
         orderCount: (ordersData || []).length,
       });
 
-      // Fetch recorded drawer expenses / pass-through transactions for the selected date range
+      // Fetch recorded drawer expenses / pass-through / audit_delete transactions for the selected date range
       let expTransactions: any[] = [];
+      const deletedList: any[] = [];
       try {
         const { data: expData, error: expErr } = await supabase
           .from('cash_transactions')
@@ -769,14 +860,32 @@ export function CashManagementPage() {
           .order('created_at', { ascending: false });
 
         if (!expErr && expData) {
-          expTransactions = expData.map(e => ({
-            id: e.id,
-            order_id: e.order_id || null,
-            created_at: e.created_at || new Date().toISOString(),
-            amount: Number(e.amount),
-            type: e.type || 'expense',
-            notes: e.notes || 'Cash Expense'
-          }));
+          for (const e of expData as any[]) {
+            if (e.type === 'audit_delete') {
+              let meta: any = {};
+              try { meta = JSON.parse(e.notes || '{}'); } catch {}
+              deletedList.push({
+                id: `del-${e.id}`,
+                order_id: e.order_id || null,
+                created_at: e.created_at || new Date().toISOString(),
+                amount: Number(e.amount) || 0,
+                cash_amount: 0,
+                type: 'deleted',
+                reason: meta.reason || 'Dipadam',
+                deleted_by: meta.deleted_by || 'Admin',
+                notes: `${meta.target_ref || (e.order_id ? `Order #${String(e.order_id).slice(0, 8)}` : 'Transaksi')} — DIPADAM (${meta.reason || 'Tiada sebab'}) oleh ${meta.deleted_by || 'Admin'}`,
+              });
+            } else {
+              expTransactions.push({
+                id: e.id,
+                order_id: e.order_id || null,
+                created_at: e.created_at || new Date().toISOString(),
+                amount: Number(e.amount),
+                type: e.type || 'expense',
+                notes: e.notes || 'Cash Expense'
+              });
+            }
+          }
         }
       } catch (e) {
         console.warn('cash_transactions query warning:', e);
@@ -817,33 +926,7 @@ export function CashManagementPage() {
         console.warn('expenses table query warning:', expTableEx);
       }
 
-      // Fetch deleted orders from `order_edit_logs` and cancelled orders for admin visibility before closing
-      const deletedList: any[] = [];
-      try {
-        const { data: delLogs } = await supabase
-          .from('order_edit_logs')
-          .select('id, order_id, created_at, reason, before_total, changes')
-          .eq('action', 'delete')
-          .gte('created_at', rangeStart.toISOString())
-          .lt('created_at', rangeEnd.toISOString())
-          .order('created_at', { ascending: false });
-
-        for (const dl of (delLogs || []) as any[]) {
-          deletedList.push({
-            id: `del-${dl.id}`,
-            order_id: dl.order_id,
-            created_at: dl.created_at || new Date().toISOString(),
-            amount: Number(dl.before_total) || 0,
-            cash_amount: 0,
-            type: 'deleted',
-            reason: dl.reason || 'Dipadam',
-            notes: `DIPADAM (${dl.reason || 'Tiada sebab'})${dl.changes?.notes ? ` — ${dl.changes.notes}` : ''}`,
-          });
-        }
-      } catch (delErr) {
-        console.warn('order_edit_logs delete query warning:', delErr);
-      }
-
+      // Also fetch cancelled orders for admin visibility before closing
       try {
         const { data: cancelData } = await supabase
           .from('orders')
@@ -1676,14 +1759,27 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
                             {isDeleted ? '' : isOut ? '-' : '+'}RM {Number(tx.amount).toFixed(2)}
                           </span>
                           {!isDeleted && (
-                            <button
-                              type="button"
-                              onClick={() => openTxEditor(tx)}
-                              className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
-                              title="Edit / Pelarasan Transaksi"
-                            >
-                              <Pencil className="w-3 h-3" /> Edit
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openTxEditor(tx)}
+                                className="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                title="Edit / Pelarasan Transaksi"
+                              >
+                                <Pencil className="w-3 h-3" /> Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeletingTx(tx);
+                                  setDeleteTxReason('');
+                                }}
+                                className="px-2 py-1 rounded-lg border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                                title="Padam Transaksi (Dengan Audit Log)"
+                              >
+                                <Trash2 className="w-3 h-3" /> Delete
+                              </button>
+                            </>
                           )}
                         </div>
                       </div>
@@ -1991,16 +2087,30 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
                                   </Button>
                                 </div>
                               )}
-                              {!tx.type?.startsWith('expense') && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => openTxEditor(tx)}
-                                  className="h-7 px-2 text-xs font-mono text-amber-700 hover:text-amber-800 hover:bg-amber-50 border border-amber-200"
-                                  title="Edit / Pelarasan Transaksi"
-                                >
-                                  <Pencil className="w-3 h-3 mr-1 text-amber-600" /> Edit
-                                </Button>
+                              {!tx.type?.startsWith('expense') && !isDeleted && (
+                                <div className="flex items-center justify-end gap-1.5">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => openTxEditor(tx)}
+                                    className="h-7 px-2 text-xs font-mono text-amber-700 hover:text-amber-800 hover:bg-amber-50 border border-amber-200"
+                                    title="Edit / Pelarasan Transaksi"
+                                  >
+                                    <Pencil className="w-3 h-3 mr-1 text-amber-600" /> Edit
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => {
+                                      setDeletingTx(tx);
+                                      setDeleteTxReason('');
+                                    }}
+                                    className="h-7 px-2 text-xs font-mono text-rose-700 hover:text-rose-800 hover:bg-rose-50 border border-rose-200"
+                                    title="Padam Transaksi (Dengan Audit Log)"
+                                  >
+                                    <Trash2 className="w-3 h-3 mr-1 text-rose-600" /> Delete
+                                  </Button>
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -2685,6 +2795,61 @@ _Report generated by ${dailyCash?.opened_by_name || staffName} at ${new Date().t
               className="bg-amber-600 hover:bg-amber-500 text-white font-bold rounded-xl"
             >
               {isSavingTxEdit ? 'Menyimpan...' : 'Simpan Pelarasan ✓'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* DELETE TRANSACTION AUDIT MODAL */}
+      <Dialog open={!!deletingTx} onOpenChange={(open) => !open && setDeletingTx(null)}>
+        <DialogContent className="bg-white text-slate-900 border-slate-200 max-w-md rounded-3xl shadow-xl">
+          <DialogHeader>
+            <DialogTitle className="text-lg font-black text-rose-700 flex items-center gap-2">
+              <Trash2 className="w-5 h-5 text-rose-600" /> Padam Transaksi (Audit Log)
+            </DialogTitle>
+            <DialogDescription className="text-slate-500 text-xs">
+              Transaksi ini akan dipadam daripada jumlah jualan/pengeluaran, tetapi rekod pemadaman akan disimpan kekal di Supabase dan dicetak dalam Daily Closing.
+            </DialogDescription>
+          </DialogHeader>
+
+          {deletingTx && (
+            <div className="space-y-4 py-2">
+              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs font-mono">
+                <div className="font-bold text-rose-900">
+                  {deletingTx.order_id ? `Order #${String(deletingTx.order_id).slice(0, 8)}` : (deletingTx.notes ? deletingTx.notes.replace(/\[RECEIPT_URL:\s*[^\]]+\]/, '').trim() : 'Transaksi')}
+                </div>
+                <div className="text-rose-700 font-black mt-1">
+                  Jumlah: RM {Number(deletingTx.amount || 0).toFixed(2)}
+                </div>
+                <div className="text-slate-500 mt-0.5">
+                  Tarikh: {new Date(deletingTx.created_at).toLocaleString()}
+                </div>
+              </div>
+
+              <div>
+                <label className="text-xs font-bold text-slate-700 uppercase block mb-1">
+                  Sebab Pemadaman (Wajib untuk Audit Log) *
+                </label>
+                <Input
+                  value={deleteTxReason}
+                  onChange={(e) => setDeleteTxReason(e.target.value)}
+                  placeholder="Contoh: Pesanan berganda / tersalah masuk"
+                  className="bg-slate-50 border-slate-200 text-slate-900 rounded-xl"
+                />
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setDeletingTx(null)} className="rounded-xl">
+              Batal
+            </Button>
+            <Button
+              onClick={handleDeleteTransaction}
+              disabled={isDeletingTx}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl"
+            >
+              {isDeletingTx ? 'Memadam...' : 'Sahkan Padam & Rekod Log 🗑️'}
             </Button>
           </DialogFooter>
         </DialogContent>
