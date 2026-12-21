@@ -370,28 +370,6 @@ export function CashManagementPage() {
         : (deletingTx.notes ? deletingTx.notes.replace(/\[RECEIPT_URL:\s*[^\]]+\]/, '').trim() : 'Transaksi');
       const delAmount = Math.round((Number(deletingTx.amount) || 0) * 100) / 100;
 
-      if (deletingTx.order_id && deletingTx.type === 'payment') {
-        const { error: ordErr } = await supabase
-          .from('orders')
-          .update({ status: 'cancelled', paid: false })
-          .eq('id', deletingTx.order_id);
-        if (ordErr) throw ordErr;
-        await supabase.from('payments').delete().eq('order_id', deletingTx.order_id);
-      } else if (deletingTx.source_table === 'expenses') {
-        const { error: expErr } = await supabase
-          .from('expenses')
-          .delete()
-          .eq('id', deletingTx.id);
-        if (expErr) throw expErr;
-      } else {
-        const { error: txErr } = await supabase
-          .from('cash_transactions')
-          .delete()
-          .eq('id', deletingTx.id);
-        if (txErr) throw txErr;
-      }
-
-      // Persist permanent delete audit log into Supabase `cash_transactions` (type: 'audit_delete')
       const auditPayload = {
         target_ref: targetRef,
         reason: deleteTxReason.trim(),
@@ -399,17 +377,84 @@ export function CashManagementPage() {
         original_type: deletingTx.type || 'payment',
         deleted_at: new Date().toISOString(),
       };
-      const { error: auditErr } = await supabase
-        .from('cash_transactions')
-        .insert({
-          daily_cash_id: null,
-          order_id: deletingTx.order_id || null,
-          amount: delAmount,
-          type: 'audit_delete',
-          notes: JSON.stringify(auditPayload),
-          created_at: deletingTx.created_at || new Date().toISOString(),
-        });
-      if (auditErr) throw auditErr;
+
+      const runWithRetry = async (fn: () => Promise<{ error: any }>) => {
+        try {
+          const res = await fn();
+          if (res?.error && String(res.error.message || '').toLowerCase().includes('fetch')) {
+            await new Promise(r => setTimeout(r, 400));
+            return await fn();
+          }
+          return res;
+        } catch (netErr: any) {
+          if (String(netErr?.message || '').toLowerCase().includes('fetch')) {
+            await new Promise(r => setTimeout(r, 400));
+            return await fn();
+          }
+          throw netErr;
+        }
+      };
+
+      if (deletingTx.order_id && deletingTx.type === 'payment') {
+        const { error: ordErr } = await runWithRetry(async () =>
+          await supabase
+            .from('orders')
+            .update({ status: 'cancelled', paid: false })
+            .eq('id', deletingTx.order_id)
+        );
+        if (ordErr) throw ordErr;
+        try {
+          await supabase.from('payments').delete().eq('order_id', deletingTx.order_id);
+        } catch {}
+
+        const { error: auditErr } = await runWithRetry(async () =>
+          await supabase
+            .from('cash_transactions')
+            .insert({
+              daily_cash_id: null,
+              order_id: deletingTx.order_id,
+              amount: delAmount,
+              type: 'audit_delete',
+              notes: JSON.stringify(auditPayload),
+              created_at: deletingTx.created_at || new Date().toISOString(),
+            })
+        );
+        if (auditErr) throw auditErr;
+      } else if (deletingTx.source_table === 'expenses') {
+        const { error: expErr } = await runWithRetry(async () =>
+          await supabase
+            .from('expenses')
+            .delete()
+            .eq('id', deletingTx.id)
+        );
+        if (expErr) throw expErr;
+
+        const { error: auditErr } = await runWithRetry(async () =>
+          await supabase
+            .from('cash_transactions')
+            .insert({
+              daily_cash_id: null,
+              order_id: null,
+              amount: delAmount,
+              type: 'audit_delete',
+              notes: JSON.stringify(auditPayload),
+              created_at: deletingTx.created_at || new Date().toISOString(),
+            })
+        );
+        if (auditErr) throw auditErr;
+      } else {
+        // Single atomic UPDATE on cash_transactions: converts the row into permanent `audit_delete` log
+        const { error: txErr } = await runWithRetry(async () =>
+          await supabase
+            .from('cash_transactions')
+            .update({
+              type: 'audit_delete',
+              notes: JSON.stringify(auditPayload),
+            })
+            .eq('id', deletingTx.id)
+        );
+        if (txErr) throw txErr;
+      }
 
       const logEntry = {
         id: `del-${Date.now()}`,
