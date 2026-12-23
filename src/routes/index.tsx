@@ -636,11 +636,23 @@ function LandingPage() {
                       <img 
                         src={item.image_url} 
                         alt={item.name} 
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (!target.src.endsWith('/logo.png')) {
+                            target.src = '/logo.png';
+                            target.className = `w-28 h-28 object-contain rounded-full shadow-xs transition-transform duration-500 ${isSoldOut ? 'grayscale opacity-70' : 'group-hover:scale-105'}`;
+                            target.parentElement?.classList.add('flex', 'items-center', 'justify-center', 'bg-gradient-to-br', 'from-orange-50', 'to-amber-50');
+                          }
+                        }}
                         className={`w-full h-full object-cover transition-transform duration-500 ${isSoldOut ? 'grayscale' : 'group-hover:scale-105'}`} 
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
-                        <ImageIcon className="w-10 h-10 text-slate-400" />
+                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-50 to-amber-50/80 p-6">
+                        <img
+                          src="/logo.png"
+                          alt="Warung J&J"
+                          className={`w-28 h-28 object-contain rounded-full shadow-xs border border-orange-200/70 bg-white p-1 transition-transform duration-500 ${isSoldOut ? 'grayscale opacity-70' : 'group-hover:scale-105'}`}
+                        />
                       </div>
                     )}
                     {tag && (
