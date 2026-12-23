@@ -19,6 +19,7 @@ interface HeroSection {
   is_delivery_enabled: boolean;
   delivery_status_note: string;
   hero_image_url: string;
+  seasonal_animation_enabled?: boolean;
 }
 
 interface Highlight {
@@ -51,6 +52,7 @@ const defaultLandingPageConfig: LandingPageConfig = {
     is_delivery_enabled: true,
     delivery_status_note: 'Penghantaran aktif ke sekitar kawasan terpilih.',
     hero_image_url: '/logo.png',
+    seasonal_animation_enabled: true,
   },
   highlights_section: [
     {
@@ -410,6 +412,27 @@ export function LandingPageEditor() {
                 />
               </div>
             )}
+
+            <div className="md:col-span-2 p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <span className="text-sm font-bold text-slate-900">Animasi &amp; Muzik Musim Perayaan (Auto Malaysia)</span>
+                <p className="text-xs text-slate-500">Kawalan ON / OFF animasi dan lagu perayaan automatik (Krismas, CNY, Hari Raya, Kaamatan, Merdeka, Deepavali) di halaman utama</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="seasonal_animation_enabled"
+                  checked={config.hero_section.seasonal_animation_enabled !== false}
+                  onCheckedChange={(checked) => handleChange('hero_section', 'seasonal_animation_enabled', checked)}
+                />
+                <span className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
+                  config.hero_section.seasonal_animation_enabled !== false
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-slate-100 text-slate-600 border-slate-300'
+                }`}>
+                  {config.hero_section.seasonal_animation_enabled !== false ? '🟢 ON (Aktif)' : '⚪ OFF (Dimatikan)'}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 

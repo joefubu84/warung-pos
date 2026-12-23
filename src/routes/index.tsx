@@ -182,6 +182,7 @@ function LandingPage() {
 
   // Auto-detect Malaysian & Sabah festive season (Krismas, CNY, Raya, Kaamatan, Merdeka, Deepavali, Tahun Baru)
   const activeSeason = useMemo(() => getActiveMalaysiaSeason(), []);
+  const isSeasonalAnimationEnabled = homepageSettings?.hero_section?.seasonal_animation_enabled !== false;
 
   const getCategorySortPriority = (category: string) => {
     const c = String(category || "").toLowerCase().trim();
@@ -261,7 +262,7 @@ function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 selection:bg-orange-500/20 selection:text-orange-950 overflow-x-hidden font-sans">
-      {activeSeason && <MalaysiaSeasonalOverlay season={activeSeason} />}
+      {activeSeason && isSeasonalAnimationEnabled && <MalaysiaSeasonalOverlay season={activeSeason} />}
       
       {/* Navigation (Floating Island) */}
       <div className="fixed top-5 w-full z-50 px-4 pointer-events-none flex justify-center">
@@ -316,7 +317,7 @@ function LandingPage() {
           >
             {/* Service & Smart Malaysia Seasonal Badges */}
             <motion.div variants={item} className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
-              {activeSeason && <SeasonalGreetingBanner season={activeSeason} />}
+              {activeSeason && isSeasonalAnimationEnabled && <SeasonalGreetingBanner season={activeSeason} />}
               <div className="inline-flex items-center gap-1.5 py-1 px-3.5 rounded-full bg-orange-100 border border-orange-200 text-xs font-bold text-orange-700">
                 <Flame className="w-3.5 h-3.5" />
                 <span>
