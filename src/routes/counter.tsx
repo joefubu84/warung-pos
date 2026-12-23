@@ -83,6 +83,7 @@ function CounterPage() {
 
   // Phase 2: Discount & Split Payment
   const [discount, setDiscount] = useState<{type: 'fixed'|'percentage', value: number}>({ type: 'fixed', value: 0 });
+  const [discountInput, setDiscountInput] = useState<string>('');
   const [splitPayments, setSplitPayments] = useState<{amount: number, method: 'cash'|'card'|'qr'|'bank_transfer'}[]>([]);
   const [paymentMode, setPaymentMode] = useState<'full' | 'split'>('full');
 
@@ -618,6 +619,7 @@ const addSplitPayment = () => {
     }
     setError(null);
     setDiscount({ type: 'fixed', value: 0 });
+    setDiscountInput('');
     setPaymentMode('full');
     setSplitPayments([]);
     setIsConfirmOpen(true);
@@ -688,9 +690,19 @@ const addSplitPayment = () => {
         0
       );
       if (typeof newOrderId === 'string' && newOrderId !== 'order') {
-        const orderPatch: { total_amount?: number; customer_name?: string; payment_method?: string } = {};
-        if (totalContainerCharge > 0) {
+        const orderPatch: {
+          total_amount?: number;
+          discount_amount?: number;
+          discount_type?: string;
+          customer_name?: string;
+          payment_method?: string;
+        } = {};
+        if (totalContainerCharge > 0 || effectiveDiscount > 0) {
           orderPatch.total_amount = Math.round(finalTotal * 100) / 100;
+        }
+        if (effectiveDiscount > 0) {
+          orderPatch.discount_amount = Math.round(effectiveDiscount * 100) / 100;
+          orderPatch.discount_type = discount.type;
         }
         if (customerName.trim()) {
           orderPatch.customer_name = customerName.trim();
@@ -1470,26 +1482,60 @@ const addSplitPayment = () => {
               <div className="border-t border-slate-200 mt-2 pt-2 pb-1">
                 <div className="flex items-center gap-2 mb-2">
                   <span className="text-slate-500 text-xs font-bold w-20">Diskaun:</span>
-                  <Select 
-                    value={discount.type} 
-                    onValueChange={(val: 'fixed'|'percentage') => setDiscount({ ...discount, type: val })}
-                  >
-                    <SelectTrigger className="w-24 h-8 text-xs font-bold bg-white border-slate-200">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="fixed">RM</SelectItem>
-                      <SelectItem value="percentage">%</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <Input 
-                    type="number" 
-                    min="0"
-                    step="0.1"
-                    className="h-8 w-24 text-right bg-white border-slate-200 font-mono font-bold"
-                    value={discount.value || ''}
-                    onChange={(e) => setDiscount({ ...discount, value: parseFloat(e.target.value) || 0 })}
+                  <div className="flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDiscount(prev => ({ ...prev, type: 'fixed' }))}
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        discount.type === 'fixed'
+                          ? 'bg-orange-500 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      RM
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDiscount(prev => ({ ...prev, type: 'percentage' }))}
+                      className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
+                        discount.type === 'percentage'
+                          ? 'bg-orange-500 text-white shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      %
+                    </button>
+                  </div>
+                  <Input
+                    type="text"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    className="h-8 w-28 text-right bg-white border-slate-200 font-mono font-bold"
+                    value={discountInput}
+                    onChange={(e) => {
+                      const raw = e.target.value.replace(/[^0-9.]/g, '');
+                      if ((raw.match(/\./g) || []).length > 1) return;
+                      setDiscountInput(raw);
+                      const parsed = parseFloat(raw);
+                      setDiscount(prev => ({
+                        ...prev,
+                        value: Number.isFinite(parsed) && parsed >= 0 ? parsed : 0,
+                      }));
+                    }}
                   />
+                  {discount.value > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDiscount(prev => ({ ...prev, value: 0 }));
+                        setDiscountInput('');
+                      }}
+                      className="text-xs font-bold text-rose-500 hover:text-rose-700 px-1.5 cursor-pointer"
+                      title="Buang diskaun"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
                 {effectiveDiscount > 0 && (
                   <div className="flex justify-between items-center text-emerald-600 text-sm font-bold">
