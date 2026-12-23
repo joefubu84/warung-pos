@@ -472,8 +472,13 @@ function SettingsPage() {
   };
 
   const handleTestSound = async () => {
-    const { playKitchenSound } = await import('@/lib/sounds');
-    playKitchenSound(printerForm.sound_choice, printerForm.sound_file_url);
+    const { playKitchenSound, playAlertPreview, unlockAudio } = await import('@/lib/sounds');
+    await unlockAudio();
+    if (printerForm.sound_choice === 'custom' && printerForm.sound_file_url) {
+      await playAlertPreview(printerForm.sound_file_url, 6000);
+    } else {
+      await playKitchenSound(printerForm.sound_choice, printerForm.sound_file_url);
+    }
   };
 
   const handleStartRecording = async () => {
@@ -502,15 +507,15 @@ function SettingsPage() {
         }
         const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
         const file = new File([audioBlob], `voice_${Date.now()}.${ext}`, { type: mime });
-        await handleSoundUpload(file);
+        await handleSoundUpload(file, true);
       };
 
       setMediaRecorder(recorder);
       recorder.start(250);
       setIsRecording(true);
-      toast.info('Rakaman suara bermula... Tekan Berhenti apabila selesai.');
+      toast.info('🎙️ Rakaman suara bermula... Tekan Henti Rakaman apabila selesai.');
     } catch {
-      toast.error('Akses mikrofon disekat atau tidak tersedia.');
+      toast.error('Akses mikrofon disekat atau tidak tersedia. Sila benarkan mikrofon di pelayar.');
     }
   };
 
@@ -524,17 +529,20 @@ function SettingsPage() {
     }
   };
 
-  const handleSoundUpload = async (file: File) => {
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Saiz fail mestilah kurang daripada 5MB.');
+  const handleSoundUpload = async (file: File, isVoiceRecording = false) => {
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Saiz fail mestilah kurang daripada 10MB.');
       return;
     }
 
     try {
-      const filePath = `${storeId}/${Date.now()}_${file.name}`;
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const filePath = `${storeId || 'default'}/${Date.now()}_${safeName}`;
+
+      // 1. Try primary 'sounds' bucket
       const { error: uploadError } = await supabase.storage
         .from('sounds')
-        .upload(filePath, file, { upsert: true });
+        .upload(filePath, file, { upsert: true, contentType: file.type || 'audio/mpeg' });
 
       if (!uploadError) {
         const { data: { publicUrl } } = supabase.storage
@@ -546,13 +554,33 @@ function SettingsPage() {
           sound_choice: 'custom',
           sound_file_url: publicUrl,
         }));
-        toast.success('Bunyi penggera berjaya dimuat naik');
+        toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Bunyi penggera berjaya dimuat naik! Tekan Simpan Tetapan.');
         return;
       }
 
-      // Fallback: encode small audio clip as Data URL when Storage bucket is unavailable
-      if (file.size > 1.5 * 1024 * 1024) {
-        throw uploadError;
+      // 2. Fallback to existing 'receipts' bucket under kitchen-sounds/
+      const fallbackPath = `kitchen-sounds/${filePath}`;
+      const { error: fallbackErr } = await supabase.storage
+        .from('receipts')
+        .upload(fallbackPath, file, { upsert: true, contentType: file.type || 'audio/mpeg' });
+
+      if (!fallbackErr) {
+        const { data: { publicUrl } } = supabase.storage
+          .from('receipts')
+          .getPublicUrl(fallbackPath);
+
+        setPrinterForm((prev) => ({
+          ...prev,
+          sound_choice: 'custom',
+          sound_file_url: publicUrl,
+        }));
+        toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Bunyi penggera berjaya dimuat naik! Tekan Simpan Tetapan.');
+        return;
+      }
+
+      // 3. Final fallback: encode clip as Data URL (guaranteed to work for voice recordings & clips <= 2MB)
+      if (file.size > 2 * 1024 * 1024) {
+        throw fallbackErr || uploadError;
       }
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -566,7 +594,7 @@ function SettingsPage() {
         sound_choice: 'custom',
         sound_file_url: dataUrl,
       }));
-      toast.success('Rakaman suara berjaya disimpan! Sila tekan Simpan Tetapan.');
+      toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Fail audio berjaya dimuat naik! Tekan Simpan Tetapan.');
     } catch (err: any) {
       toast.error(getFriendlyErrorMessage(err, 'Gagal memuat naik fail audio.'));
     }
@@ -1183,21 +1211,39 @@ function SettingsPage() {
                     </div>
 
                     <div className="space-y-2">
-                      <Label className="text-slate-700">Muat Naik Bunyi Tersuai (MP3/WAV/WebM maks 5MB)</Label>
+                      <Label className="text-slate-700">Muat Naik Bunyi Tersuai (MP3/WAV/WebM maks 10MB)</Label>
                       <Input
                         type="file"
                         accept="audio/*"
                         className="bg-slate-50 border-slate-200 text-slate-700 rounded-xl"
                         onChange={(e) => {
                           const file = e.target.files?.[0];
-                          if (file) handleSoundUpload(file);
+                          if (file) handleSoundUpload(file, false);
                         }}
                       />
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setPrinterForm((prev) => ({
+                              ...prev,
+                              sound_choice: 'custom',
+                              sound_file_url: '/sounds/stone-cold-kitchen.mp3',
+                            }));
+                            toast.success('🎵 Preset Stone Cold dipilih sebagai bunyi tersuai! Sila tekan Simpan Tetapan.');
+                          }}
+                          className="text-xs font-bold bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100 rounded-xl"
+                        >
+                          🎵 Guna Preset Stone Cold (MP3)
+                        </Button>
+                      </div>
                     </div>
 
                     <div className="space-y-2">
                       <Label className="text-slate-700">Atau Rakam Mesej Suara</Label>
-                      <div>
+                      <div className="flex items-center gap-2">
                         {!isRecording ? (
                           <Button type="button" variant="outline" onClick={handleStartRecording} className="bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100">
                             🔴 Rakam Suara
@@ -1210,7 +1256,12 @@ function SettingsPage() {
                       </div>
                     </div>
                     {printerForm.sound_file_url && printerForm.sound_choice === 'custom' && (
-                      <p className="text-xs text-emerald-700 font-bold">✓ Bunyi tersuai siap digunakan</p>
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                        <p className="text-xs text-emerald-800 font-bold">
+                          ✓ Bunyi tersuai aktif ({printerForm.sound_file_url.includes('stone-cold') ? 'Stone Cold MP3' : printerForm.sound_file_url.startsWith('data:') ? 'Rakaman Suara / Audio' : 'Fail Audio Tersuai'})
+                        </p>
+                        <audio controls src={printerForm.sound_file_url} className="w-full h-9" />
+                      </div>
                     )}
                   </div>
 
