@@ -21,7 +21,8 @@ import {
   ArrowRight,
   CreditCard,
   Banknote,
-  Smartphone
+  Smartphone,
+  Landmark
 } from 'lucide-react';
 
 export const Route = createFileRoute('/dashboard')({
@@ -44,16 +45,28 @@ interface Order {
   ready_at?: string | null;
 }
 
-interface OrderEditLog {
-  id: string;
+interface PaymentRecord {
   order_id: string;
-  changes: any;
-  created_at: string;
+  amount: number;
+  payment_method: string;
+}
+
+interface CashOutSummary {
+  expenses: number;
+  tumpangBayar: number;
+  refunds: number;
+  totalOut: number;
 }
 
 function DashboardPage() {
   const [orders, setOrders] = useState<Order[]>([]);
-  const [logs, setLogs] = useState<OrderEditLog[]>([]);
+  const [paymentsByOrder, setPaymentsByOrder] = useState<Record<string, PaymentRecord[]>>({});
+  const [cashOut, setCashOut] = useState<CashOutSummary>({
+    expenses: 0,
+    tumpangBayar: 0,
+    refunds: 0,
+    totalOut: 0,
+  });
   const [lowStockItems, setLowStockItems] = useState<any[]>([]);
   const [todaySession, setTodaySession] = useState<any | null>(null);
   const [yesterdaySession, setYesterdaySession] = useState<any | null>(null);
@@ -66,38 +79,36 @@ function DashboardPage() {
     
     try {
       const now = new Date();
-      // Timezone-resilient Date Math matching orders.tsx with 1-hour grace margin
-      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-      const querySince = new Date(todayStart - (2 * 3600 * 1000)).toISOString();
+      // Exact local midnight-to-midnight boundary matching /cash (cash-management.tsx)
+      const rangeStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+      const rangeEnd = new Date(rangeStart);
+      rangeEnd.setDate(rangeEnd.getDate() + 1);
       const todayStr = now.toLocaleDateString('en-CA');
       
-      const yesterday = new Date(now);
+      const yesterday = new Date(rangeStart);
       yesterday.setDate(yesterday.getDate() - 1);
       const yesterdayStr = yesterday.toLocaleDateString('en-CA');
 
-      const sevenDaysAgo = new Date(now);
-      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      const sevenDaysAgo = new Date(rangeStart);
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
       const sevenDaysAgoStr = sevenDaysAgo.toLocaleDateString('en-CA');
 
       // Concurrent fetch for max performance & low latency
       const [
         { data: orderData, error: orderError },
-        { data: logData, error: logError },
         { data: menuData },
-        { data: tSession },
-        { data: yestData },
-        { data: trendData }
+        { data: dailyCashRows },
+        { data: cashSessionRows },
+        { data: cashTxRows },
+        { data: expTableRows }
       ] = await Promise.all([
         supabase
           .from('orders')
           .select('id, type, status, total_amount, delivery_fee, paid, payment_method, created_at, ready_at')
-          .gte('created_at', querySince)
+          .gte('created_at', rangeStart.toISOString())
+          .lt('created_at', rangeEnd.toISOString())
           .neq('status', 'cancelled')
           .order('created_at', { ascending: false }),
-        supabase
-          .from('order_edit_logs')
-          .select('id, order_id, changes, created_at')
-          .gte('created_at', querySince),
         supabase
           .from('menu_items')
           .select('id, name, stock_count, low_stock_threshold')
@@ -105,40 +116,157 @@ function DashboardPage() {
         supabase
           .from('daily_cash')
           .select('*')
-          .eq('date', todayStr)
-          .maybeSingle(),
-        supabase
-          .from('daily_cash')
-          .select('*')
-          .eq('date', yesterdayStr)
-          .maybeSingle(),
-        supabase
-          .from('daily_cash')
-          .select('*')
           .gte('date', sevenDaysAgoStr)
-          .order('date', { ascending: true })
+          .order('date', { ascending: true }),
+        supabase
+          .from('cash_sessions')
+          .select('*')
+          .order('opened_at', { ascending: false })
+          .limit(30),
+        supabase
+          .from('cash_transactions')
+          .select('id, order_id, amount, type, notes, created_at')
+          .gte('created_at', rangeStart.toISOString())
+          .lt('created_at', rangeEnd.toISOString())
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('expenses')
+          .select('id, created_at, amount, receipt_url')
+          .gte('created_at', rangeStart.toISOString())
+          .lt('created_at', rangeEnd.toISOString())
+          .order('created_at', { ascending: false })
       ]);
 
-      if (!orderError && orderData) {
-        // Filter client-side with 1-hour margin for timezone consistency
-        const validOrders = orderData.filter(o => {
-          const orderTime = new Date(o.created_at).getTime();
-          return orderTime >= (todayStart - 3600000);
+      const validOrders = (!orderError && orderData) ? (orderData as any as Order[]) : [];
+      setOrders(validOrders);
+
+      // Fetch split payments separately in try/catch (identical to cash-management.tsx)
+      const nextPaymentsMap: Record<string, PaymentRecord[]> = {};
+      const paidOrderIds = validOrders.filter(o => o.paid).map(o => o.id).filter(Boolean);
+      if (paidOrderIds.length > 0) {
+        try {
+          const { data: pData } = await supabase
+            .from('payments')
+            .select('order_id, amount, payment_method')
+            .in('order_id', paidOrderIds);
+          for (const p of (pData || []) as any[]) {
+            const bucket = nextPaymentsMap[p.order_id] ?? (nextPaymentsMap[p.order_id] = []);
+            bucket.push({
+              order_id: p.order_id,
+              amount: Number(p.amount) || 0,
+              payment_method: String(p.payment_method || 'cash'),
+            });
+          }
+        } catch (pErr) {
+          console.warn('dashboard payments lookup warning:', pErr);
+        }
+      }
+      setPaymentsByOrder(nextPaymentsMap);
+
+      // Compute cash expenses, Tumpang Bayar, and refunds (excluding audit_delete) matching /cash
+      const activeTx: { amount: number; type: string; notes: string; created_at: string }[] = [];
+      for (const tx of (cashTxRows || []) as any[]) {
+        if (tx.type === 'audit_delete') continue;
+        activeTx.push({
+          amount: Number(tx.amount) || 0,
+          type: String(tx.type || 'expense'),
+          notes: String(tx.notes || ''),
+          created_at: tx.created_at || new Date().toISOString(),
         });
-        setOrders(validOrders as any as Order[]);
+      }
+      // Deduplicate any rows from `expenses` table missing in `cash_transactions`
+      for (const ex of (expTableRows || []) as any[]) {
+        const exTime = new Date(ex.created_at).getTime();
+        const exAmt = Number(ex.amount) || 0;
+        const alreadyInCashTx = activeTx.some(ct =>
+          Math.abs(ct.amount - exAmt) < 0.01 &&
+          Math.abs(new Date(ct.created_at).getTime() - exTime) < 15000
+        );
+        if (!alreadyInCashTx) {
+          activeTx.push({
+            amount: exAmt,
+            type: 'expense_general',
+            notes: '[Expense] Pengeluaran Tunai',
+            created_at: ex.created_at || new Date().toISOString(),
+          });
+        }
       }
 
-      if (!logError && logData) {
-        setLogs(logData as any as OrderEditLog[]);
-      }
+      const isTumpangTx = (t: { type: string; notes: string }) =>
+        t.type === 'out' || t.notes.toLowerCase().includes('tumpang bayar');
+
+      const tumpangBayar = activeTx
+        .filter(isTumpangTx)
+        .reduce((sum, t) => sum + t.amount, 0);
+      const expenses = activeTx
+        .filter(t => t.type.startsWith('expense') && !isTumpangTx(t))
+        .reduce((sum, t) => sum + t.amount, 0);
+      const refunds = activeTx
+        .filter(t => t.type === 'refund')
+        .reduce((sum, t) => sum + t.amount, 0);
+
+      setCashOut({
+        expenses,
+        tumpangBayar,
+        refunds,
+        totalOut: expenses + tumpangBayar + refunds,
+      });
 
       if (menuData) {
         setLowStockItems(menuData.filter(item => item.stock_count !== null && item.low_stock_threshold !== null && item.stock_count <= item.low_stock_threshold) as any);
       }
 
-      setTodaySession(tSession || null);
-      setYesterdaySession(yestData || null);
-      setSevenDaysHistory(trendData || []);
+      // Merge daily_cash + cash_sessions fallback by local YYYY-MM-DD date (identical to /cash)
+      const sessionByDate = new Map<string, any>();
+
+      // 1. Seed from cash_sessions (ordered newest opened_at first, so keep latest per date)
+      for (const s of (cashSessionRows || []) as any[]) {
+        if (!s.opened_at) continue;
+        const dateStr = new Date(s.opened_at).toLocaleDateString('en-CA');
+        if (!sessionByDate.has(dateStr)) {
+          sessionByDate.set(dateStr, {
+            id: s.id,
+            date: dateStr,
+            opening_balance: Number(s.opening_balance || 0),
+            closing_balance: s.closing_balance !== null && s.closing_balance !== undefined ? Number(s.closing_balance) : null,
+            expected_closing: null,
+            variance: null,
+            closed_at: s.closed_at || null,
+            opened_at: s.opened_at,
+            _fromFallback: true,
+          });
+        }
+      }
+
+      // 2. Overlay daily_cash rows when present
+      for (const dc of (dailyCashRows || []) as any[]) {
+        if (dc.date) {
+          sessionByDate.set(dc.date, dc);
+        }
+      }
+
+      // 3. Today's session with localStorage emergency fallback
+      let resolvedToday = sessionByDate.get(todayStr) || null;
+      if (!resolvedToday && typeof window !== 'undefined') {
+        const localStr = localStorage.getItem(`warung_cash_session_${todayStr}`);
+        if (localStr) {
+          try {
+            const parsed = JSON.parse(localStr);
+            if (parsed.date === todayStr) {
+              resolvedToday = parsed;
+            }
+          } catch {}
+        }
+      }
+
+      const resolvedYesterday = sessionByDate.get(yesterdayStr) || null;
+      const resolvedSevenDays = Array.from(sessionByDate.values())
+        .filter(s => s.date >= sevenDaysAgoStr && s.date <= todayStr)
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      setTodaySession(resolvedToday);
+      setYesterdaySession(resolvedYesterday);
+      setSevenDaysHistory(resolvedSevenDays);
     } catch (err) {
       console.error('Error fetching dashboard data:', err);
     } finally {
@@ -150,13 +278,25 @@ function DashboardPage() {
   useEffect(() => {
     fetchTodayData();
 
-    // Setup Supabase Realtime Listener for instant synchronization
+    // Setup Supabase Realtime Listener for instant synchronization across all tables
     const channelName = `dashboard_realtime_${Date.now()}`;
     const channel = supabase.channel(channelName)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, () => {
         fetchTodayData();
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payments' }, () => {
+        fetchTodayData();
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'daily_cash' }, () => {
+        fetchTodayData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cash_sessions' }, () => {
+        fetchTodayData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cash_transactions' }, () => {
+        fetchTodayData();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, () => {
         fetchTodayData();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
@@ -171,24 +311,15 @@ function DashboardPage() {
       })
       .subscribe();
 
-    // Safety background refresh every 10 seconds
-    const interval = setInterval(() => {
-      fetchTodayData();
-    }, 10000);
-
     return () => {
       supabase.removeChannel(channel);
       supabase.removeChannel(broadcastChannel);
-      clearInterval(interval);
     };
   }, []);
 
   // Calculate metrics
   const totalOrders = orders.length;
-  
-  const totalRevenue = orders.reduce((sum, order) => {
-    return sum + Number(order.total_amount || 0);
-  }, 0);
+  const paidOrdersCount = orders.filter(o => o.paid).length;
   
   const totalDeliveryFees = orders.reduce((sum, order) => {
     return sum + Number(order.delivery_fee || 0);
@@ -200,33 +331,79 @@ function DashboardPage() {
     delivery: orders.filter(o => o.type === 'delivery').length,
   };
 
-  // Accurate payment breakdown separating Cash, QR/DuitNow, and Card
+  // Exact payment breakdown matching /cash (supports Split Bills via payments table + Bank Transfer)
   const paymentMethods = {
     cash: { count: 0, amount: 0 },
     qr: { count: 0, amount: 0 },
+    bank_transfer: { count: 0, amount: 0 },
     card: { count: 0, amount: 0 },
     unpaid: { count: 0, amount: 0 },
   };
 
+  const cashOrderIds = new Set<string>();
+  const qrOrderIds = new Set<string>();
+  const transferOrderIds = new Set<string>();
+  const cardOrderIds = new Set<string>();
+
   orders.forEach(order => {
-    const amt = Number(order.total_amount || 0);
+    const orderAmt = Number(order.total_amount || 0);
     if (order.paid) {
-      const pm = (order.payment_method || '').toLowerCase();
-      if (pm === 'card') {
-        paymentMethods.card.count++;
-        paymentMethods.card.amount += amt;
-      } else if (pm === 'qr' || pm === 'toyyibpay' || pm === 'bank_transfer' || pm === 'online') {
-        paymentMethods.qr.count++;
-        paymentMethods.qr.amount += amt;
+      const orderPayments = paymentsByOrder[order.id];
+      if (orderPayments && orderPayments.length > 0) {
+        orderPayments.forEach(p => {
+          const amt = Number(p.amount || 0);
+          const m = String(p.payment_method || 'cash').toLowerCase();
+          if (m === 'qr' || m === 'duitnow' || m === 'ewallet' || m === 'toyyibpay') {
+            paymentMethods.qr.amount += amt;
+            qrOrderIds.add(order.id);
+          } else if (m === 'bank_transfer' || m === 'transfer' || m === 'online') {
+            paymentMethods.bank_transfer.amount += amt;
+            transferOrderIds.add(order.id);
+          } else if (m === 'card' || m === 'debit' || m === 'credit') {
+            paymentMethods.card.amount += amt;
+            cardOrderIds.add(order.id);
+          } else {
+            paymentMethods.cash.amount += amt;
+            cashOrderIds.add(order.id);
+          }
+        });
       } else {
-        paymentMethods.cash.count++;
-        paymentMethods.cash.amount += amt;
+        const m = String(order.payment_method || 'cash').toLowerCase();
+        if (m === 'qr' || m === 'duitnow' || m === 'ewallet' || m === 'toyyibpay') {
+          paymentMethods.qr.amount += orderAmt;
+          qrOrderIds.add(order.id);
+        } else if (m === 'bank_transfer' || m === 'transfer' || m === 'online') {
+          paymentMethods.bank_transfer.amount += orderAmt;
+          transferOrderIds.add(order.id);
+        } else if (m === 'card' || m === 'debit' || m === 'credit') {
+          paymentMethods.card.amount += orderAmt;
+          cardOrderIds.add(order.id);
+        } else {
+          paymentMethods.cash.amount += orderAmt;
+          cashOrderIds.add(order.id);
+        }
       }
     } else {
       paymentMethods.unpaid.count++;
-      paymentMethods.unpaid.amount += amt;
+      paymentMethods.unpaid.amount += orderAmt;
     }
   });
+
+  paymentMethods.cash.count = cashOrderIds.size;
+  paymentMethods.qr.count = qrOrderIds.size;
+  paymentMethods.bank_transfer.count = transferOrderIds.size;
+  paymentMethods.card.count = cardOrderIds.size;
+
+  const totalRevenue =
+    paymentMethods.cash.amount +
+    paymentMethods.qr.amount +
+    paymentMethods.bank_transfer.amount +
+    paymentMethods.card.amount;
+
+  const expectedCashInDrawer =
+    Number(todaySession?.opening_balance || 0) +
+    paymentMethods.cash.amount -
+    cashOut.totalOut;
 
   const timingStats = {
     totalReady: 0,
@@ -255,7 +432,7 @@ function DashboardPage() {
 
   // Calculate maximum closing balance for scaling bar chart
   const maxClosingBalance = Math.max(
-    ...sevenDaysHistory.map(d => Number(d.closing_balance || d.expected_closing || 0)),
+    ...sevenDaysHistory.map(d => Number(d.closing_balance ?? d.expected_closing ?? d.opening_balance ?? 0)),
     100
   );
 
@@ -454,19 +631,23 @@ function DashboardPage() {
             </div>
 
             {todaySession ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 font-mono">
-                <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
-                  <span className="text-xs text-slate-500 font-sans">Baki Pembukaan (Float)</span>
-                  <p className="text-lg font-black text-slate-900">RM {Number(todaySession.opening_balance || 0).toFixed(2)}</p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
+                <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
+                  <span className="text-[11px] text-slate-500 font-sans">Baki Pembukaan (Float)</span>
+                  <p className="text-base font-black text-slate-900">RM {Number(todaySession.opening_balance || 0).toFixed(2)}</p>
                 </div>
-                <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
-                  <span className="text-xs text-slate-500 font-sans">Tunai Terkumpul</span>
-                  <p className="text-lg font-black text-emerald-700">RM {paymentMethods.cash.amount.toFixed(2)}</p>
+                <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
+                  <span className="text-[11px] text-slate-500 font-sans">Tunai Masuk</span>
+                  <p className="text-base font-black text-emerald-700">+RM {paymentMethods.cash.amount.toFixed(2)}</p>
                 </div>
-                <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1 col-span-2 sm:col-span-1">
-                  <span className="text-xs text-slate-500 font-sans">Jangkaan Tunai Laci</span>
-                  <p className="text-lg font-black text-slate-900">
-                    RM {(Number(todaySession.opening_balance || 0) + paymentMethods.cash.amount).toFixed(2)}
+                <div className="p-3 bg-rose-50/50 border border-rose-200/80 rounded-2xl space-y-1">
+                  <span className="text-[11px] text-rose-700 font-sans">Pengeluaran / Tumpang</span>
+                  <p className="text-base font-black text-rose-700">-RM {cashOut.totalOut.toFixed(2)}</p>
+                </div>
+                <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
+                  <span className="text-[11px] text-slate-500 font-sans">Jangkaan Tunai Laci</span>
+                  <p className="text-base font-black text-slate-900">
+                    RM {expectedCashInDrawer.toFixed(2)}
                   </p>
                 </div>
               </div>
@@ -510,15 +691,25 @@ function DashboardPage() {
                 </p>
               </div>
               {yesterdaySession ? (
-                <span className={`px-3 py-1 rounded-full text-xs font-bold font-mono border ${
-                  (yesterdaySession.variance || 0) === 0
-                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                    : (yesterdaySession.variance || 0) < 0
-                    ? 'bg-rose-50 text-rose-700 border-rose-200'
-                    : 'bg-amber-50 text-amber-700 border-amber-200'
-                }`}>
-                  {(yesterdaySession.variance || 0) === 0 ? '✓ Tepat (RM 0.00)' : `Varians: RM ${(yesterdaySession.variance || 0).toFixed(2)}`}
-                </span>
+                yesterdaySession.variance !== null && yesterdaySession.variance !== undefined ? (
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold font-mono border ${
+                    (yesterdaySession.variance || 0) === 0
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : (yesterdaySession.variance || 0) < 0
+                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}>
+                    {(yesterdaySession.variance || 0) === 0 ? '✓ Tepat (RM 0.00)' : `Varians: RM ${(yesterdaySession.variance || 0).toFixed(2)}`}
+                  </span>
+                ) : (
+                  <span className={`px-3 py-1 rounded-full text-xs font-bold font-mono border ${
+                    yesterdaySession.closed_at
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : 'bg-amber-50 text-amber-700 border-amber-200'
+                  }`}>
+                    {yesterdaySession.closed_at ? '🔒 Shift Ditutup' : '⚠️ Belum Ditutup'}
+                  </span>
+                )
               ) : (
                 <span className="px-3 py-1 rounded-full text-xs font-bold font-mono bg-slate-100 text-slate-500 border border-slate-200">
                   Tiada Rekod
@@ -534,16 +725,32 @@ function DashboardPage() {
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
                   <span className="text-[11px] text-slate-500 font-sans">Jangkaan</span>
-                  <p className="text-base font-black text-slate-900">RM {Number(yesterdaySession.expected_closing || 0).toFixed(2)}</p>
+                  <p className="text-base font-black text-slate-900">
+                    {yesterdaySession.expected_closing !== null && yesterdaySession.expected_closing !== undefined
+                      ? `RM ${Number(yesterdaySession.expected_closing).toFixed(2)}`
+                      : '—'}
+                  </p>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
                   <span className="text-[11px] text-slate-500 font-sans">Kiraan Sebenar</span>
-                  <p className="text-base font-black text-emerald-700">RM {Number(yesterdaySession.closing_balance || 0).toFixed(2)}</p>
+                  <p className="text-base font-black text-emerald-700">
+                    {yesterdaySession.closing_balance !== null && yesterdaySession.closing_balance !== undefined
+                      ? `RM ${Number(yesterdaySession.closing_balance).toFixed(2)}`
+                      : '—'}
+                  </p>
                 </div>
                 <div className="p-3 bg-slate-50 border border-slate-200/90 rounded-2xl space-y-1">
                   <span className="text-[11px] text-slate-500 font-sans">Perbezaan</span>
-                  <p className={`text-base font-black ${(yesterdaySession.variance || 0) === 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    RM {Number(yesterdaySession.variance || 0).toFixed(2)}
+                  <p className={`text-base font-black ${
+                    yesterdaySession.variance === null || yesterdaySession.variance === undefined
+                      ? 'text-slate-500'
+                      : (yesterdaySession.variance || 0) === 0
+                      ? 'text-emerald-700'
+                      : 'text-rose-700'
+                  }`}>
+                    {yesterdaySession.variance !== null && yesterdaySession.variance !== undefined
+                      ? `RM ${Number(yesterdaySession.variance).toFixed(2)}`
+                      : '—'}
                   </p>
                 </div>
               </div>
@@ -572,9 +779,9 @@ function DashboardPage() {
             <div className="space-y-4">
               <div className="h-44 flex items-end justify-between gap-2 pt-6 pb-2 px-2 border-b border-slate-100">
                 {sevenDaysHistory.map((item, idx) => {
-                  const amount = Number(item.closing_balance || item.expected_closing || 0);
+                  const amount = Number(item.closing_balance ?? item.expected_closing ?? item.opening_balance ?? 0);
                   const heightPercent = maxClosingBalance > 0 ? Math.max(12, Math.round((amount / maxClosingBalance) * 100)) : 12;
-                  const dateFormatted = new Date(item.date).toLocaleDateString('ms-MY', { weekday: 'short', month: 'numeric', day: 'numeric' });
+                  const dateFormatted = new Date(`${item.date}T00:00:00`).toLocaleDateString('ms-MY', { weekday: 'short', month: 'numeric', day: 'numeric' });
                   const isClosed = Boolean(item.closed_at);
 
                   return (
@@ -617,12 +824,27 @@ function DashboardPage() {
             </h2>
             <div className="space-y-3 font-mono">
               <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-sans">Jumlah Pesanan:</span>
-                <span className="font-bold text-slate-900 text-base">{totalOrders}</span>
+                <span className="text-slate-500 font-sans">Jumlah Pesanan (Berbayar / Semua):</span>
+                <span className="font-bold text-slate-900 text-base">{paidOrdersCount} / {totalOrders}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
-                <span className="text-slate-500 font-sans">Jumlah Hasil Jualan:</span>
+                <span className="text-slate-500 font-sans">Jumlah Hasil Jualan (Berbayar):</span>
                 <span className="font-black text-orange-600 text-2xl">RM {totalRevenue.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between items-center text-sm">
+                <span className="text-slate-500 font-sans">
+                  Pengeluaran{cashOut.tumpangBayar > 0 ? ' & Tumpang Bayar' : ''}:
+                </span>
+                <span className="font-bold text-rose-600">-RM {cashOut.totalOut.toFixed(2)}</span>
+              </div>
+              {cashOut.tumpangBayar > 0 && (
+                <div className="flex justify-between items-center text-xs pl-3 text-slate-500">
+                  <span className="font-sans">↳ Pengeluaran: RM {cashOut.expenses.toFixed(2)} · Tumpang Bayar: RM {cashOut.tumpangBayar.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center text-sm pt-2 border-t border-slate-100">
+                <span className="text-slate-700 font-sans font-bold">Bersih (Net):</span>
+                <span className="font-black text-emerald-700 text-lg">RM {(totalRevenue - cashOut.totalOut).toFixed(2)}</span>
               </div>
               <div className="flex justify-between items-center text-sm">
                 <span className="text-slate-500 font-sans">Caj Penghantaran (Rider):</span>
@@ -675,7 +897,7 @@ function DashboardPage() {
               </span>
             </div>
             
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
               <div className="p-4 bg-emerald-50/40 border border-emerald-200/80 rounded-2xl space-y-1">
                 <h3 className="font-bold text-emerald-900 flex items-center gap-2 text-sm font-sans">
                   <Banknote className="w-4 h-4 text-emerald-600" />
@@ -692,6 +914,15 @@ function DashboardPage() {
                 </h3>
                 <p className="text-2xl font-black text-orange-600">RM {paymentMethods.qr.amount.toFixed(2)}</p>
                 <p className="text-xs text-orange-700/80 font-sans font-medium">{paymentMethods.qr.count} pesanan berbayar</p>
+              </div>
+
+              <div className="p-4 bg-indigo-50/40 border border-indigo-200/80 rounded-2xl space-y-1">
+                <h3 className="font-bold text-indigo-950 flex items-center gap-2 text-sm font-sans">
+                  <Landmark className="w-4 h-4 text-indigo-600" />
+                  <span>Bank Transfer</span>
+                </h3>
+                <p className="text-2xl font-black text-indigo-700">RM {paymentMethods.bank_transfer.amount.toFixed(2)}</p>
+                <p className="text-xs text-indigo-700/80 font-sans font-medium">{paymentMethods.bank_transfer.count} pesanan berbayar</p>
               </div>
 
               <div className="p-4 bg-sky-50/40 border border-sky-200/80 rounded-2xl space-y-1">
