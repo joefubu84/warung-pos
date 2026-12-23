@@ -4,8 +4,30 @@ export const COUNTER_READY_MP3 = '/sounds/the-rock-ready.mp3';
 
 // Singleton looping HTMLAudioElement registry so long MP3 alerts never overlap
 const loopingTracks = new Map<string, HTMLAudioElement>();
+const activeLoopKeys = new Set<string>();
 let previewAudio: HTMLAudioElement | null = null;
 let previewStopTimer: number | null = null;
+const playingListeners = new Set<(isPlaying: boolean) => void>();
+
+const notifyPlayingState = () => {
+  const anyPlaying =
+    activeLoopKeys.size > 0 ||
+    Array.from(loopingTracks.values()).some((a) => !a.paused && !a.ended && !a.muted) ||
+    Boolean(previewAudio && !previewAudio.paused && !previewAudio.ended && !previewAudio.muted);
+  playingListeners.forEach((cb) => {
+    try {
+      cb(anyPlaying);
+    } catch {}
+  });
+};
+
+export const subscribeAlertPlayingState = (cb: (isPlaying: boolean) => void): (() => void) => {
+  playingListeners.add(cb);
+  notifyPlayingState();
+  return () => {
+    playingListeners.delete(cb);
+  };
+};
 
 export const primeAlertTracks = (urls: string[]): void => {
   if (typeof window === 'undefined') return;
@@ -19,13 +41,15 @@ export const primeAlertTracks = (urls: string[]): void => {
         audio.loop = true;
         loopingTracks.set(key, audio);
       }
-      if (!audio.paused) return;
+      if (!audio.paused || activeLoopKeys.has(key)) return;
       audio.muted = true;
       const p = audio.play();
       if (p) {
         p.then(() => {
-          audio!.pause();
-          audio!.currentTime = 0;
+          if (!activeLoopKeys.has(key)) {
+            audio!.pause();
+            audio!.currentTime = 0;
+          }
           audio!.muted = false;
           audio!.volume = 1.0;
         }).catch(() => {
@@ -39,24 +63,30 @@ export const primeAlertTracks = (urls: string[]): void => {
   });
 };
 
+export const stopAlertPreview = (): void => {
+  if (previewStopTimer !== null) {
+    window.clearTimeout(previewStopTimer);
+    previewStopTimer = null;
+  }
+  if (previewAudio) {
+    try {
+      previewAudio.pause();
+      previewAudio.currentTime = 0;
+    } catch {}
+  }
+  notifyPlayingState();
+};
+
 export const playAlertPreview = async (url: string, durationMs = 6000): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
   try {
     // Toggle off if preview is already playing
     if (previewAudio && !previewAudio.paused && !previewAudio.ended) {
-      previewAudio.pause();
-      previewAudio.currentTime = 0;
-      if (previewStopTimer !== null) {
-        window.clearTimeout(previewStopTimer);
-        previewStopTimer = null;
-      }
+      stopAlertPreview();
       return false;
     }
 
-    if (previewStopTimer !== null) {
-      window.clearTimeout(previewStopTimer);
-      previewStopTimer = null;
-    }
+    stopAlertPreview();
 
     if (!previewAudio || !previewAudio.src.endsWith(url)) {
       previewAudio = new Audio(url);
@@ -72,18 +102,16 @@ export const playAlertPreview = async (url: string, durationMs = 6000): Promise<
     // Start auto-stop timer ONLY after audio actually begins playing (never cut off while buffering!)
     const onPlaying = () => {
       activeAudio.removeEventListener('playing', onPlaying);
+      notifyPlayingState();
       if (previewStopTimer !== null) window.clearTimeout(previewStopTimer);
       previewStopTimer = window.setTimeout(() => {
-        try {
-          activeAudio.pause();
-          activeAudio.currentTime = 0;
-        } catch {}
-        previewStopTimer = null;
+        stopAlertPreview();
       }, durationMs);
     };
     activeAudio.addEventListener('playing', onPlaying, { once: true });
 
     await activeAudio.play();
+    notifyPlayingState();
     return true;
   } catch (err) {
     console.warn('Alert preview play warning:', err);
@@ -94,6 +122,7 @@ export const playAlertPreview = async (url: string, durationMs = 6000): Promise<
 
 export const startLoopingAlertTrack = async (key: string, url: string): Promise<boolean> => {
   if (typeof window === 'undefined') return false;
+  activeLoopKeys.add(key);
   try {
     let audio = loopingTracks.get(key);
     if (!audio || !audio.src.endsWith(url)) {
@@ -113,26 +142,59 @@ export const startLoopingAlertTrack = async (key: string, url: string): Promise<
 
     // Already playing — do not restart or overlap
     if (!audio.paused && !audio.ended) {
+      notifyPlayingState();
       return true;
     }
 
     await audio.play();
+
+    // Critical race guard: if stopLoopingAlertTrack(key) was called while play() was buffering, stop immediately!
+    if (!activeLoopKeys.has(key)) {
+      audio.pause();
+      audio.currentTime = 0;
+      notifyPlayingState();
+      return false;
+    }
+
+    notifyPlayingState();
     return true;
   } catch (err) {
     console.warn(`Looping alert track "${key}" play warning:`, err);
+    notifyPlayingState();
     return false;
   }
 };
 
 export const stopLoopingAlertTrack = (key: string): void => {
+  activeLoopKeys.delete(key);
   const audio = loopingTracks.get(key);
-  if (!audio) return;
-  try {
-    audio.pause();
-    audio.currentTime = 0;
-  } catch {
-    // Ignore stop errors
+  if (audio) {
+    try {
+      audio.loop = false;
+      audio.muted = true;
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+    } catch {
+      // Ignore stop errors
+    }
   }
+  notifyPlayingState();
+};
+
+export const stopAllAlertAudio = (): void => {
+  activeLoopKeys.clear();
+  loopingTracks.forEach((audio) => {
+    try {
+      audio.loop = false;
+      audio.muted = true;
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+    } catch {}
+  });
+  stopAlertPreview();
+  notifyPlayingState();
 };
 
 // Singleton Web Audio Context to avoid browser 6-context limits and handle autoplay policies

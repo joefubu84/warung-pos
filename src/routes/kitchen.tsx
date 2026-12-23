@@ -10,6 +10,8 @@ import {
   playAlertPreview,
   startLoopingAlertTrack,
   stopLoopingAlertTrack,
+  stopAllAlertAudio,
+  subscribeAlertPlayingState,
 } from '@/lib/sounds';
 import { resolveDishComponents, detectModifierBadges } from '@/lib/kitchen-checklist-config';
 import { getFriendlyErrorMessage } from '@/lib/error-utils';
@@ -645,6 +647,11 @@ function KitchenPage() {
   const [highlightedOrders, setHighlightedOrders] = useState<Record<string, { type: 'new' | 'updated', timestamp: number }>>({});
   const [highlightedItems, setHighlightedItems] = useState<Record<string, number>>({});
   const [isAudioUnlocked, setIsAudioUnlocked] = useState<boolean>(false);
+  const [isAlertSoundPlaying, setIsAlertSoundPlaying] = useState<boolean>(false);
+
+  useEffect(() => {
+    return subscribeAlertPlayingState(setIsAlertSoundPlaying);
+  }, []);
   
   const ordersRef = useRef<Order[]>([]);
   const isInitialLoad = useRef(true);
@@ -801,6 +808,9 @@ function KitchenPage() {
     setHighlightedOrders(prev => {
       const next = { ...prev };
       delete next[orderId];
+      if (Object.keys(next).length === 0) {
+        stopAllAlertAudio();
+      }
       return next;
     });
     
@@ -834,7 +844,7 @@ function KitchenPage() {
 
   useEffect(() => {
     return () => {
-      stopLoopingAlertTrack('kitchen');
+      stopAllAlertAudio();
     };
   }, []);
 
@@ -1031,8 +1041,6 @@ function KitchenPage() {
           }
         }
         fetchActiveOrders(true);
-        const s = settingsRef.current;
-        playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'order_items' }, (payload) => {
         console.log('Realtime event received: order_items table', payload);
@@ -1108,6 +1116,17 @@ function KitchenPage() {
     } else {
       return; 
     }
+
+    // Also clear any active highlight & stop alert audio when chef starts/advances this order
+    setHighlightedOrders(prev => {
+      if (!prev[orderId]) return prev;
+      const next = { ...prev };
+      delete next[orderId];
+      if (Object.keys(next).length === 0) {
+        stopAllAlertAudio();
+      }
+      return next;
+    });
 
     const startedAtIso = nextStatus === 'preparing' ? new Date().toISOString() : undefined;
     if (nextStatus === 'preparing' && startedAtIso) {
@@ -1244,6 +1263,21 @@ function KitchenPage() {
         </div>
 
         <div className="flex items-center gap-3 flex-wrap">
+          {isAlertSoundPlaying && (
+            <button
+              type="button"
+              onClick={() => {
+                setHighlightedOrders({});
+                stopAllAlertAudio();
+              }}
+              className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white border border-rose-700 rounded-xl text-xs font-black transition-all flex items-center gap-2 shadow-md animate-pulse cursor-pointer active:scale-95"
+              title="Hentikan semua bunyi alert dapur serta-merta"
+            >
+              <span>🔇</span>
+              <span>HENTIKAN BUNYI</span>
+            </button>
+          )}
+
           {!isAudioUnlocked ? (
             <button
               onClick={async () => {
