@@ -57,15 +57,56 @@ interface Order {
   customer_phone?: string | null;
   delivery_address?: string | null;
   created_at: string;
+  preparing_at?: string | null;
+  started_at?: string | null;
   ready_at?: string | null;
 }
 
-const WaitTimer = ({ createdAt }: { createdAt: string }) => {
-  const [elapsed, setElapsed] = useState('');
+const COOKING_START_STORAGE_KEY = 'warung_kitchen_cooking_started_at';
+
+function getCookingStartMap(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(COOKING_START_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCookingStartTime(orderId: string, isoTime: string) {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = getCookingStartMap();
+    map[orderId] = isoTime;
+    const keys = Object.keys(map);
+    if (keys.length > 200) {
+      keys.slice(0, keys.length - 200).forEach((k) => { delete map[k]; });
+    }
+    localStorage.setItem(COOKING_START_STORAGE_KEY, JSON.stringify(map));
+  } catch {}
+}
+
+const WaitTimer = ({ orderId, status, startedAt }: { orderId: string; status: OrderStatus; startedAt?: string | null }) => {
+  const [elapsed, setElapsed] = useState('0m 00s');
 
   useEffect(() => {
+    // Timer ONLY runs after chef clicks "MULA MASAK (START PREPARING)" (status === 'preparing')
+    if (status !== 'preparing') {
+      setElapsed('0m 00s');
+      return;
+    }
+
+    const storedMap = getCookingStartMap();
+    let effectiveStart = startedAt || storedMap[orderId];
+    if (!effectiveStart) {
+      effectiveStart = new Date().toISOString();
+      saveCookingStartTime(orderId, effectiveStart);
+    }
+
+    const startMs = new Date(effectiveStart).getTime();
     const updateTimer = () => {
-      const diffMs = Date.now() - new Date(createdAt).getTime();
+      const diffMs = Math.max(0, Date.now() - startMs);
       const mins = Math.floor(diffMs / 60000);
       const secs = Math.floor((diffMs % 60000) / 1000);
       setElapsed(`${mins}m ${secs.toString().padStart(2, '0')}s`);
@@ -73,7 +114,15 @@ const WaitTimer = ({ createdAt }: { createdAt: string }) => {
     updateTimer();
     const interval = setInterval(updateTimer, 1000);
     return () => clearInterval(interval);
-  }, [createdAt]);
+  }, [orderId, status, startedAt]);
+
+  if (status !== 'preparing') {
+    return (
+      <span className="text-slate-500 font-bold ml-auto tabular-nums font-mono text-xs bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
+        ⏱️ 0m 00s (Belum Mula)
+      </span>
+    );
+  }
 
   return <span className="text-amber-700 font-bold ml-auto tabular-nums font-mono text-xs bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">⏱️ {elapsed}</span>;
 };
@@ -226,7 +275,7 @@ const OrderCard = memo(({
                     ❌ BELUM BAYAR
                   </span>
                 )}
-                <WaitTimer createdAt={order.created_at} />
+                <WaitTimer orderId={order.id} status={order.status} startedAt={order.started_at || order.preparing_at} />
               </h2>
               {order.type === 'delivery' && (order.customer_phone || order.delivery_address) && (
                 <div className="bg-slate-50 p-2.5 rounded-xl text-xs text-slate-700 mt-1 border border-slate-200 w-full space-y-0.5 font-mono">
@@ -1029,10 +1078,17 @@ function KitchenPage() {
       return; 
     }
 
+    const startedAtIso = nextStatus === 'preparing' ? new Date().toISOString() : undefined;
+    if (nextStatus === 'preparing' && startedAtIso) {
+      saveCookingStartTime(orderId, startedAtIso);
+    }
+
     // Optimistically update UI to prevent flicker and layout shifts
     setOrders(prevOrders => {
       const newOrders = prevOrders.map(order => 
-        order.id === orderId ? { ...order, status: nextStatus } : order
+        order.id === orderId
+          ? { ...order, status: nextStatus, ...(startedAtIso ? { started_at: startedAtIso } : {}) }
+          : order
       );
       ordersRef.current = newOrders;
       return newOrders;
