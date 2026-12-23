@@ -178,6 +178,37 @@ function LandingPage() {
   // Delivery & QR Meja belum dibuka lagi — paksa mod kaunter sahaja di halaman utama
   const isDeliveryActive = false;
 
+  const getCategorySortPriority = (category: string) => {
+    const c = String(category || "").toLowerCase().trim();
+    if (
+      c.includes("add-on") ||
+      c.includes("addon") ||
+      c.includes("sampingan") ||
+      c.includes("tambahan") ||
+      c.includes("extra") ||
+      c.includes("side")
+    ) {
+      return 3; // Menu sampingan / add-ons sentiasa di akhir
+    }
+    if (c.includes("minuman") || c.includes("drink") || c.includes("air") || c.includes("dessert")) {
+      return 2;
+    }
+    if (
+      c.includes("utama") ||
+      c.includes("main") ||
+      c.includes("set") ||
+      c.includes("signature") ||
+      c.includes("nasi") ||
+      c.includes("ayam") ||
+      c.includes("ikan") ||
+      c.includes("sup") ||
+      c.includes("mee")
+    ) {
+      return 0; // Menu utama sentiasa di hadapan
+    }
+    return 1;
+  };
+
   const menuCategories = [
     "Semua",
     ...Array.from(
@@ -186,21 +217,42 @@ function LandingPage() {
           .map((m) => (m.category ? String(m.category).trim() : ""))
           .filter(Boolean)
       )
-    ),
+    ).sort((a, b) => {
+      const pa = getCategorySortPriority(a);
+      const pb = getCategorySortPriority(b);
+      if (pa !== pb) return pa - pb;
+      return a.localeCompare(b);
+    }),
   ];
 
-  const filteredMenuItems = allMenuItems.filter((m) => {
-    const matchesCat =
-      selectedCategory === "Semua" ||
-      String(m.category || "").trim() === selectedCategory;
-    const q = menuSearch.trim().toLowerCase();
-    const matchesSearch =
-      !q ||
-      String(m.name || "").toLowerCase().includes(q) ||
-      String(m.description || "").toLowerCase().includes(q) ||
-      String(m.category || "").toLowerCase().includes(q);
-    return matchesCat && matchesSearch;
-  });
+  const filteredMenuItems = allMenuItems
+    .filter((m) => {
+      const matchesCat =
+        selectedCategory === "Semua" ||
+        String(m.category || "").trim() === selectedCategory;
+      const q = menuSearch.trim().toLowerCase();
+      const matchesSearch =
+        !q ||
+        String(m.name || "").toLowerCase().includes(q) ||
+        String(m.description || "").toLowerCase().includes(q) ||
+        String(m.category || "").toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    })
+    .sort((a, b) => {
+      const pa = getCategorySortPriority(a.category || "");
+      const pb = getCategorySortPriority(b.category || "");
+      if (pa !== pb) return pa - pb;
+
+      const aSoldOut = a.is_available === false || (a.stock_count !== null && a.stock_count !== undefined && Number(a.stock_count) <= 0);
+      const bSoldOut = b.is_available === false || (b.stock_count !== null && b.stock_count !== undefined && Number(b.stock_count) <= 0);
+      if (aSoldOut !== bSoldOut) return aSoldOut ? 1 : -1;
+
+      const aHasImg = Boolean(a.image_url);
+      const bHasImg = Boolean(b.image_url);
+      if (aHasImg !== bHasImg) return aHasImg ? -1 : 1;
+
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 selection:bg-orange-500/20 selection:text-orange-950 overflow-x-hidden font-sans">
