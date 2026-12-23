@@ -175,7 +175,8 @@ function LandingPage() {
     };
   }, []);
 
-  const isDeliveryActive = homepageSettings?.hero_section?.is_delivery_enabled === true;
+  // Delivery & QR Meja belum dibuka lagi — paksa mod kaunter sahaja di halaman utama
+  const isDeliveryActive = false;
 
   const menuCategories = [
     "Semua",
