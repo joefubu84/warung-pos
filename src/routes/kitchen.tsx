@@ -204,6 +204,19 @@ const OrderCard = memo(({
   }
 
   const tableNumber = order.tables?.table_number || (order.table_id && tablesMap?.[order.table_id]) || null;
+  const customerName = String(order.customer_name || '').trim();
+  const orderDisplayLabel =
+    order.type === 'dine_in'
+      ? customerName && tableNumber
+        ? `👤 ${customerName} · Meja ${tableNumber}`
+        : customerName
+          ? `👤 ${customerName}`
+          : tableNumber
+            ? `Meja ${tableNumber}`
+            : 'Pelanggan Makan Sini'
+      : customerName
+        ? `👤 ${customerName}`
+        : 'Pelanggan Walk-In';
 
   return (
     <div className={cardClasses} style={cardStyle}>
@@ -262,9 +275,7 @@ const OrderCard = memo(({
               </div>
               
               <h2 className="text-lg font-black leading-tight flex items-center gap-2 text-slate-900 flex-wrap w-full">
-                {order.type === 'dine_in' 
-                  ? `Meja ${tableNumber || '?'}` 
-                  : (order.customer_name || 'Pelanggan Walk-In')}
+                <span>{orderDisplayLabel}</span>
                 
                 {order.paid || order.payment_status === 'paid' ? (
                   <span className="text-[10px] bg-emerald-50 text-emerald-700 px-2 py-0.5 rounded-md border border-emerald-200 whitespace-nowrap font-bold">
@@ -529,7 +540,7 @@ const OrderCard = memo(({
                   <span>🔍 Semakan Akhir Bungkusan</span>
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
-                  {order.type === 'dine_in' ? `Meja ${tableNumber || '?'}` : (order.customer_name || 'Pelanggan Walk-In')} | {order.type?.toUpperCase()}
+                  {orderDisplayLabel} | {order.type?.toUpperCase()}
                 </p>
               </div>
               <span className="text-2xl">🍱</span>
@@ -604,6 +615,8 @@ const OrderCard = memo(({
   );
 }, (prevProps: any, nextProps: any) => {
   return prevProps.order.status === nextProps.order.status &&
+         prevProps.order.customer_name === nextProps.order.customer_name &&
+         prevProps.order.paid === nextProps.order.paid &&
          prevProps.order.order_items.length === nextProps.order.order_items.length &&
          prevProps.highlight?.type === nextProps.highlight?.type &&
          prevProps.highlight?.timestamp === nextProps.highlight?.timestamp &&
