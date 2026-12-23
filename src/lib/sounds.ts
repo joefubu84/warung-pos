@@ -4,30 +4,92 @@ export const COUNTER_READY_MP3 = '/sounds/the-rock-ready.mp3';
 
 // Singleton looping HTMLAudioElement registry so long MP3 alerts never overlap
 const loopingTracks = new Map<string, HTMLAudioElement>();
+let previewAudio: HTMLAudioElement | null = null;
+let previewStopTimer: number | null = null;
 
 export const primeAlertTracks = (urls: string[]): void => {
   if (typeof window === 'undefined') return;
   urls.forEach((url) => {
     try {
-      const existing = Array.from(loopingTracks.values()).find((a) => a.src.endsWith(url));
-      if (existing) return;
-      const audio = new Audio(url);
-      audio.preload = 'auto';
-      audio.volume = 0;
+      const key = url === KITCHEN_ORDER_MP3 ? 'kitchen' : url === COUNTER_READY_MP3 ? 'counter_ready' : url;
+      let audio = loopingTracks.get(key);
+      if (!audio) {
+        audio = new Audio(url);
+        audio.preload = 'auto';
+        audio.loop = true;
+        loopingTracks.set(key, audio);
+      }
+      if (!audio.paused) return;
+      audio.muted = true;
       const p = audio.play();
       if (p) {
         p.then(() => {
-          audio.pause();
-          audio.currentTime = 0;
-          audio.volume = 1.0;
+          audio!.pause();
+          audio!.currentTime = 0;
+          audio!.muted = false;
+          audio!.volume = 1.0;
         }).catch(() => {
-          audio.volume = 1.0;
+          audio!.muted = false;
+          audio!.volume = 1.0;
         });
       }
     } catch {
       // Ignore preload errors
     }
   });
+};
+
+export const playAlertPreview = async (url: string, durationMs = 6000): Promise<boolean> => {
+  if (typeof window === 'undefined') return false;
+  try {
+    // Toggle off if preview is already playing
+    if (previewAudio && !previewAudio.paused && !previewAudio.ended) {
+      previewAudio.pause();
+      previewAudio.currentTime = 0;
+      if (previewStopTimer !== null) {
+        window.clearTimeout(previewStopTimer);
+        previewStopTimer = null;
+      }
+      return false;
+    }
+
+    if (previewStopTimer !== null) {
+      window.clearTimeout(previewStopTimer);
+      previewStopTimer = null;
+    }
+
+    if (!previewAudio || !previewAudio.src.endsWith(url)) {
+      previewAudio = new Audio(url);
+      previewAudio.preload = 'auto';
+    }
+
+    const activeAudio = previewAudio;
+    activeAudio.muted = false;
+    activeAudio.volume = 1.0;
+    activeAudio.loop = false;
+    activeAudio.currentTime = 0;
+
+    // Start auto-stop timer ONLY after audio actually begins playing (never cut off while buffering!)
+    const onPlaying = () => {
+      activeAudio.removeEventListener('playing', onPlaying);
+      if (previewStopTimer !== null) window.clearTimeout(previewStopTimer);
+      previewStopTimer = window.setTimeout(() => {
+        try {
+          activeAudio.pause();
+          activeAudio.currentTime = 0;
+        } catch {}
+        previewStopTimer = null;
+      }, durationMs);
+    };
+    activeAudio.addEventListener('playing', onPlaying, { once: true });
+
+    await activeAudio.play();
+    return true;
+  } catch (err) {
+    console.warn('Alert preview play warning:', err);
+    await playKitchenSound('kitchen_bell');
+    return false;
+  }
 };
 
 export const startLoopingAlertTrack = async (key: string, url: string): Promise<boolean> => {
@@ -45,6 +107,7 @@ export const startLoopingAlertTrack = async (key: string, url: string): Promise<
       loopingTracks.set(key, audio);
     }
 
+    audio.muted = false;
     audio.loop = true;
     audio.volume = 1.0;
 

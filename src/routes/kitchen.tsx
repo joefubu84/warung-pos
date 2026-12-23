@@ -7,6 +7,7 @@ import {
   unlockAudio,
   KITCHEN_ORDER_MP3,
   primeAlertTracks,
+  playAlertPreview,
   startLoopingAlertTrack,
   stopLoopingAlertTrack,
 } from '@/lib/sounds';
@@ -1249,8 +1250,7 @@ function KitchenPage() {
                 const unlocked = await unlockAudio();
                 primeAlertTracks([KITCHEN_ORDER_MP3]);
                 setIsAudioUnlocked(unlocked);
-                startLoopingAlertTrack('kitchen_preview', KITCHEN_ORDER_MP3);
-                window.setTimeout(() => stopLoopingAlertTrack('kitchen_preview'), 4500);
+                await playAlertPreview(KITCHEN_ORDER_MP3, 6000);
               }}
               className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-md animate-pulse cursor-pointer active:scale-95 transition-all"
               title="Klik sekali untuk menghidupkan audio penggera dapur di pelayar ini"
@@ -1260,12 +1260,12 @@ function KitchenPage() {
             </button>
           ) : (
             <button
-              onClick={() => {
-                startLoopingAlertTrack('kitchen_preview', KITCHEN_ORDER_MP3);
-                window.setTimeout(() => stopLoopingAlertTrack('kitchen_preview'), 4500);
+              onClick={async () => {
+                await unlockAudio();
+                await playAlertPreview(KITCHEN_ORDER_MP3, 6000);
               }}
               className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-95"
-              title="Bunyi Dapur Aktif! Klik untuk uji bunyi Stone Cold."
+              title="Bunyi Dapur Aktif! Klik untuk uji bunyi Stone Cold (klik sekali lagi untuk hentikan)."
             >
               <span>🔔</span>
               <span>Bunyi Aktif (Uji Alert)</span>
