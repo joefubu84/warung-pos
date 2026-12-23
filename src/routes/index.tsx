@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getDishBadgesMap } from "@/lib/addons-config";
+import { getActiveMalaysiaSeason } from "@/lib/malaysia-seasons";
+import { MalaysiaSeasonalOverlay, SeasonalGreetingBanner } from "@/components/MalaysiaSeasonalOverlay";
 import { motion } from "framer-motion";
 import { 
   UtensilsCrossed, 
@@ -178,6 +180,9 @@ function LandingPage() {
   // Delivery & QR Meja belum dibuka lagi — paksa mod kaunter sahaja di halaman utama
   const isDeliveryActive = false;
 
+  // Auto-detect Malaysian & Sabah festive season (Krismas, CNY, Raya, Kaamatan, Merdeka, Deepavali, Tahun Baru)
+  const activeSeason = useMemo(() => getActiveMalaysiaSeason(), []);
+
   const getCategorySortPriority = (category: string) => {
     const c = String(category || "").toLowerCase().trim();
     if (
@@ -256,6 +261,7 @@ function LandingPage() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 selection:bg-orange-500/20 selection:text-orange-950 overflow-x-hidden font-sans">
+      {activeSeason && <MalaysiaSeasonalOverlay season={activeSeason} />}
       
       {/* Navigation (Floating Island) */}
       <div className="fixed top-5 w-full z-50 px-4 pointer-events-none flex justify-center">
@@ -308,8 +314,9 @@ function LandingPage() {
             animate="show"
             className="flex-1 space-y-6 text-center lg:text-left z-10"
           >
-            {/* Service Badges */}
+            {/* Service & Smart Malaysia Seasonal Badges */}
             <motion.div variants={item} className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
+              {activeSeason && <SeasonalGreetingBanner season={activeSeason} />}
               <div className="inline-flex items-center gap-1.5 py-1 px-3.5 rounded-full bg-orange-100 border border-orange-200 text-xs font-bold text-orange-700">
                 <Flame className="w-3.5 h-3.5" />
                 <span>
