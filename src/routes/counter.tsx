@@ -25,6 +25,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
 import {
   COUNTER_READY_MP3,
+  playKitchenSound,
   unlockAudio,
   primeAlertTracks,
   startLoopingAlertTrack,
@@ -156,7 +157,7 @@ const addSplitPayment = () => {
     timestamp: string;
   } | null>(null);
 
-  // Ready-to-Serve Order Alert Queue (plays The Rock MP3 continuously until cashier acknowledges)
+  // Ready-to-Serve Order Alert Queue (plays configured Cashier Alert sound continuously until cashier acknowledges)
   const [readyOrderAlerts, setReadyOrderAlerts] = useState<Array<{
     id: string;
     label: string;
@@ -164,6 +165,14 @@ const addSplitPayment = () => {
     readyAt: string;
   }>>([]);
   const seenReadyOrderIdsRef = useRef<Set<string>>(new Set());
+  const [cashierAudioConfig, setCashierAudioConfig] = useState<{ choice: string; url: string | null }>({
+    choice: 'custom',
+    url: COUNTER_READY_MP3,
+  });
+  const cashierAudioConfigRef = useRef<{ choice: string; url: string | null }>({
+    choice: 'custom',
+    url: COUNTER_READY_MP3,
+  });
 
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
@@ -233,6 +242,30 @@ const addSplitPayment = () => {
       if (data) {
         const settings = (data.settings as any) || {};
         setIsOnlineOrderingEnabled(settings.online_ordering_enabled !== false);
+
+        let localPrinter: any = null;
+        try {
+          const raw = localStorage.getItem('warung_printer_settings');
+          if (raw) localPrinter = JSON.parse(raw);
+        } catch {}
+
+        const storePrinter = settings.printer || {};
+        const choice =
+          storePrinter.cashier_sound_choice ||
+          storePrinter.badge_colors?.__cashier_sound_choice ||
+          localPrinter?.cashier_sound_choice ||
+          localPrinter?.badge_colors?.__cashier_sound_choice ||
+          'custom';
+        const url =
+          storePrinter.cashier_sound_file_url ||
+          storePrinter.badge_colors?.__cashier_sound_file_url ||
+          localPrinter?.cashier_sound_file_url ||
+          localPrinter?.badge_colors?.__cashier_sound_file_url ||
+          COUNTER_READY_MP3;
+
+        const nextCfg = { choice, url };
+        cashierAudioConfigRef.current = nextCfg;
+        setCashierAudioConfig(nextCfg);
       }
     } catch (e) {
       console.warn('Failed to fetch store settings:', e);
@@ -349,10 +382,13 @@ const addSplitPayment = () => {
       handleBuzzerNotice(e?.detail);
     };
 
-    // Prime The Rock Ready MP3 on first cashier tap/click for Android & iOS Safari/Chrome
+    // Prime configured Cashier Ready audio on first cashier tap/click for Android & iOS Safari/Chrome
     const handleUnlockCounterAudio = () => {
       unlockAudio();
-      primeAlertTracks([COUNTER_READY_MP3]);
+      const cfg = cashierAudioConfigRef.current;
+      if (cfg.choice === 'custom' && cfg.url) {
+        primeAlertTracks([cfg.url]);
+      }
     };
     window.addEventListener('pointerdown', handleUnlockCounterAudio, { once: true });
     window.addEventListener('keydown', handleUnlockCounterAudio, { once: true });
@@ -383,7 +419,12 @@ const addSplitPayment = () => {
           ];
         });
 
-        startLoopingAlertTrack('counter_ready', COUNTER_READY_MP3);
+        const cfg = cashierAudioConfigRef.current;
+        if (cfg.choice === 'custom' && cfg.url) {
+          startLoopingAlertTrack('counter_ready', cfg.url);
+        } else {
+          playKitchenSound(cfg.choice || 'kitchen_bell');
+        }
         toast.success(`🍽️ Pesanan SIAP: ${customerLabel} (${orderTypeLabel})`, { duration: 8000 });
       })
       .subscribe();
@@ -402,14 +443,29 @@ const addSplitPayment = () => {
     };
   }, [fetchCashStatus, fetchStoreSettings]);
 
-  // Keep The Rock MP3 playing while any ready order alert is unacknowledged; stop immediately once cleared
+  // Keep playing configured Cashier Alert sound while any ready order alert is unacknowledged; stop immediately once cleared
   useEffect(() => {
-    if (readyOrderAlerts.length > 0) {
-      startLoopingAlertTrack('counter_ready', COUNTER_READY_MP3);
-    } else {
+    if (readyOrderAlerts.length === 0) {
       stopLoopingAlertTrack('counter_ready');
+      return;
     }
-  }, [readyOrderAlerts]);
+
+    const cfg = cashierAudioConfigRef.current;
+    if (cfg.choice === 'custom' && cfg.url) {
+      startLoopingAlertTrack('counter_ready', cfg.url);
+      return;
+    }
+
+    playKitchenSound(cfg.choice || 'kitchen_bell');
+    const timer = window.setInterval(() => {
+      const latest = cashierAudioConfigRef.current;
+      playKitchenSound(latest.choice || 'kitchen_bell');
+    }, 3500);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [readyOrderAlerts, cashierAudioConfig]);
 
   const fetchInitialData = async () => {
     setIsLoading(true);

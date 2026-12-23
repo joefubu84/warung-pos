@@ -183,6 +183,8 @@ function SettingsPage() {
       print_on_status: string[];
       sound_choice: string;
       sound_file_url: string | null;
+      cashier_sound_choice: string;
+      cashier_sound_file_url: string | null;
       badge_colors: Record<string, string>;
     }) => {
       const activeStoreId = storeId || '1094d737-8104-4a55-b678-0fe9097beba0';
@@ -190,7 +192,9 @@ function SettingsPage() {
         ...values.badge_colors,
         __printer_name: values.printer_name,
         __print_on_status: values.print_on_status,
-        __auto_print: values.print_on_status.length > 0
+        __auto_print: values.print_on_status.length > 0,
+        __cashier_sound_choice: values.cashier_sound_choice,
+        __cashier_sound_file_url: values.cashier_sound_file_url
       };
 
       const payload: any = {
@@ -219,7 +223,11 @@ function SettingsPage() {
 
       // Always persist to localStorage for instant local sync
       try {
-        localStorage.setItem('warung_printer_settings', JSON.stringify(payload));
+        localStorage.setItem('warung_printer_settings', JSON.stringify({
+          ...payload,
+          cashier_sound_choice: values.cashier_sound_choice,
+          cashier_sound_file_url: values.cashier_sound_file_url
+        }));
       } catch {}
 
       // Also mirror to stores.settings for multi-client persistence
@@ -236,6 +244,8 @@ function SettingsPage() {
                 auto_print: values.print_on_status.length > 0,
                 sound_choice: values.sound_choice,
                 sound_file_url: values.sound_file_url,
+                cashier_sound_choice: values.cashier_sound_choice,
+                cashier_sound_file_url: values.cashier_sound_file_url,
                 badge_colors: packedBadgeColors
               }
             }
@@ -332,6 +342,8 @@ function SettingsPage() {
     print_on_status: [] as string[],
     sound_choice: 'kitchen_bell',
     sound_file_url: null as string | null,
+    cashier_sound_choice: 'custom',
+    cashier_sound_file_url: '/sounds/the-rock-ready.mp3' as string | null,
     badge_colors: {
       dineIn: '#3B82F6',
       takeaway: '#F97316',
@@ -344,6 +356,8 @@ function SettingsPage() {
 
   const [isRecording, setIsRecording] = useState(false);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  const [isRecordingCashier, setIsRecordingCashier] = useState(false);
+  const [cashierMediaRecorder, setCashierMediaRecorder] = useState<MediaRecorder | null>(null);
 
   const [homepageForm, setHomepageForm] = useState({
     hero_item_id: '',
@@ -386,6 +400,8 @@ function SettingsPage() {
         print_on_status: printerSettings?.print_on_status || badgeData.__print_on_status || storePrinter.print_on_status || ['pending', 'preparing'],
         sound_choice: printerSettings?.sound_choice || storePrinter.sound_choice || 'kitchen_bell',
         sound_file_url: printerSettings?.sound_file_url || storePrinter.sound_file_url || null,
+        cashier_sound_choice: badgeData.__cashier_sound_choice || storePrinter.cashier_sound_choice || 'custom',
+        cashier_sound_file_url: badgeData.__cashier_sound_file_url || storePrinter.cashier_sound_file_url || '/sounds/the-rock-ready.mp3',
         badge_colors: {
           dineIn: badgeData.dineIn || '#3B82F6',
           takeaway: badgeData.takeaway || '#F97316',
@@ -529,15 +545,89 @@ function SettingsPage() {
     }
   };
 
-  const handleSoundUpload = async (file: File, isVoiceRecording = false) => {
+  const handleTestCashierSound = async () => {
+    const { playKitchenSound, playAlertPreview, unlockAudio } = await import('@/lib/sounds');
+    await unlockAudio();
+    if (printerForm.cashier_sound_choice === 'custom' && printerForm.cashier_sound_file_url) {
+      await playAlertPreview(printerForm.cashier_sound_file_url, 6000);
+    } else {
+      await playKitchenSound(printerForm.cashier_sound_choice, printerForm.cashier_sound_file_url);
+    }
+  };
+
+  const handleStartCashierRecording = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error('Pelayar ini tidak menyokong rakaman mikrofon.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
+      const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t));
+      const recorder = supportedType ? new MediaRecorder(stream, { mimeType: supportedType }) : new MediaRecorder(stream);
+      const chunks: BlobPart[] = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        const mime = recorder.mimeType || supportedType || 'audio/webm';
+        const audioBlob = new Blob(chunks, { type: mime });
+        stream.getTracks().forEach((track) => track.stop());
+        if (audioBlob.size === 0) {
+          toast.error('Rakaman suara cashier kosong. Sila cuba rakam semula.');
+          return;
+        }
+        const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+        const file = new File([audioBlob], `cashier_voice_${Date.now()}.${ext}`, { type: mime });
+        await handleSoundUpload(file, true, 'cashier');
+      };
+
+      setCashierMediaRecorder(recorder);
+      recorder.start(250);
+      setIsRecordingCashier(true);
+      toast.info('🎙️ Rakaman suara cashier bermula... Tekan Henti Rakaman apabila selesai.');
+    } catch {
+      toast.error('Akses mikrofon disekat atau tidak tersedia. Sila benarkan mikrofon di pelayar.');
+    }
+  };
+
+  const handleStopCashierRecording = () => {
+    if (cashierMediaRecorder && isRecordingCashier) {
+      if (cashierMediaRecorder.state !== 'inactive') {
+        cashierMediaRecorder.stop();
+      }
+      setIsRecordingCashier(false);
+      setCashierMediaRecorder(null);
+    }
+  };
+
+  const handleSoundUpload = async (file: File, isVoiceRecording = false, target: 'kitchen' | 'cashier' = 'kitchen') => {
     if (file.size > 10 * 1024 * 1024) {
       toast.error('Saiz fail mestilah kurang daripada 10MB.');
       return;
     }
 
+    const applyUrl = (url: string) => {
+      if (target === 'cashier') {
+        setPrinterForm((prev) => ({
+          ...prev,
+          cashier_sound_choice: 'custom',
+          cashier_sound_file_url: url,
+        }));
+      } else {
+        setPrinterForm((prev) => ({
+          ...prev,
+          sound_choice: 'custom',
+          sound_file_url: url,
+        }));
+      }
+    };
+
     try {
       const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-      const filePath = `${storeId || 'default'}/${Date.now()}_${safeName}`;
+      const filePath = `${storeId || 'default'}/${target}_${Date.now()}_${safeName}`;
 
       // 1. Try primary 'sounds' bucket
       const { error: uploadError } = await supabase.storage
@@ -549,11 +639,7 @@ function SettingsPage() {
           .from('sounds')
           .getPublicUrl(filePath);
 
-        setPrinterForm((prev) => ({
-          ...prev,
-          sound_choice: 'custom',
-          sound_file_url: publicUrl,
-        }));
+        applyUrl(publicUrl);
         toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Bunyi penggera berjaya dimuat naik! Tekan Simpan Tetapan.');
         return;
       }
@@ -569,11 +655,7 @@ function SettingsPage() {
           .from('receipts')
           .getPublicUrl(fallbackPath);
 
-        setPrinterForm((prev) => ({
-          ...prev,
-          sound_choice: 'custom',
-          sound_file_url: publicUrl,
-        }));
+        applyUrl(publicUrl);
         toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Bunyi penggera berjaya dimuat naik! Tekan Simpan Tetapan.');
         return;
       }
@@ -589,11 +671,7 @@ function SettingsPage() {
         reader.readAsDataURL(file);
       });
 
-      setPrinterForm((prev) => ({
-        ...prev,
-        sound_choice: 'custom',
-        sound_file_url: dataUrl,
-      }));
+      applyUrl(dataUrl);
       toast.success(isVoiceRecording ? '🎙️ Rakaman suara berjaya disimpan! Tekan Simpan Tetapan.' : '🎵 Fail audio berjaya dimuat naik! Tekan Simpan Tetapan.');
     } catch (err: any) {
       toast.error(getFriendlyErrorMessage(err, 'Gagal memuat naik fail audio.'));
@@ -1261,6 +1339,93 @@ function SettingsPage() {
                           ✓ Bunyi tersuai aktif ({printerForm.sound_file_url.includes('stone-cold') ? 'Stone Cold MP3' : printerForm.sound_file_url.startsWith('data:') ? 'Rakaman Suara / Audio' : 'Fail Audio Tersuai'})
                         </p>
                         <audio controls src={printerForm.sound_file_url} className="w-full h-9" />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* CASHIER / COUNTER AUDIO ALERTS (PESANAN SIAP) */}
+                  <div className="space-y-4 pt-4 border-t border-slate-200">
+                    <h3 className="font-bold text-base text-slate-900 flex items-center gap-2">🔔 Bunyi Penggera Kaunter / Cashier (Pesanan Siap)</h3>
+                    
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Pilih Bunyi Penggera Cashier</Label>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                        {['kitchen_bell', 'beep_alert', 'ding_dong', 'whistle', 'buzzer', 'custom'].map(choice => (
+                          <div key={choice} className="flex items-center space-x-2 bg-slate-50 border border-slate-200 p-2.5 rounded-xl">
+                            <input 
+                              type="radio" 
+                              id={`cashier-sound-${choice}`} 
+                              name="cashier_sound_choice" 
+                              value={choice}
+                              checked={printerForm.cashier_sound_choice === choice}
+                              onChange={(e) => setPrinterForm(prev => ({ ...prev, cashier_sound_choice: e.target.value }))}
+                              className="cursor-pointer accent-emerald-500"
+                            />
+                            <Label htmlFor={`cashier-sound-${choice}`} className="cursor-pointer capitalize text-xs font-bold text-slate-800">
+                              {choice.replace('_', ' ')}
+                            </Label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <Button type="button" variant="outline" onClick={handleTestCashierSound} className="bg-slate-50 border-slate-200 text-slate-800 hover:text-slate-900 hover:bg-slate-100">
+                        Uji Bunyi Cashier 🔔
+                      </Button>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Muat Naik Bunyi Tersuai Cashier (MP3/WAV/WebM maks 10MB)</Label>
+                      <Input
+                        type="file"
+                        accept="audio/*"
+                        className="bg-slate-50 border-slate-200 text-slate-700 rounded-xl"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) handleSoundUpload(file, false, 'cashier');
+                        }}
+                      />
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setPrinterForm((prev) => ({
+                              ...prev,
+                              cashier_sound_choice: 'custom',
+                              cashier_sound_file_url: '/sounds/the-rock-ready.mp3',
+                            }));
+                            toast.success('🎵 Preset The Rock dipilih untuk Kaunter Cashier! Sila tekan Simpan Tetapan.');
+                          }}
+                          className="text-xs font-bold bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100 rounded-xl"
+                        >
+                          🎵 Guna Preset The Rock (MP3)
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <Label className="text-slate-700">Atau Rakam Mesej Suara Cashier</Label>
+                      <div className="flex items-center gap-2">
+                        {!isRecordingCashier ? (
+                          <Button type="button" variant="outline" onClick={handleStartCashierRecording} className="bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100">
+                            🔴 Rakam Suara Cashier
+                          </Button>
+                        ) : (
+                          <Button type="button" variant="destructive" onClick={handleStopCashierRecording} className="animate-pulse bg-rose-600 text-white font-bold">
+                            ⏹ Henti Rakaman
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    {printerForm.cashier_sound_file_url && printerForm.cashier_sound_choice === 'custom' && (
+                      <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                        <p className="text-xs text-emerald-800 font-bold">
+                          ✓ Bunyi tersuai cashier aktif ({printerForm.cashier_sound_file_url.includes('the-rock') ? 'The Rock MP3' : printerForm.cashier_sound_file_url.startsWith('data:') ? 'Rakaman Suara / Audio' : 'Fail Audio Tersuai'})
+                        </p>
+                        <audio controls src={printerForm.cashier_sound_file_url} className="w-full h-9" />
                       </div>
                     )}
                   </div>
