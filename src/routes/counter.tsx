@@ -23,6 +23,13 @@ import { COMMON_MODIFIERS, detectModifierBadges } from "@/lib/kitchen-checklist-
 import { QuickStockModal } from "@/components/QuickStockModal";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getFriendlyErrorMessage } from "@/lib/error-utils";
+import {
+  COUNTER_READY_MP3,
+  unlockAudio,
+  primeAlertTracks,
+  startLoopingAlertTrack,
+  stopLoopingAlertTrack,
+} from '@/lib/sounds';
 import { toast } from 'sonner';
 
 export const Route = createFileRoute('/counter')({
@@ -148,6 +155,15 @@ const addSplitPayment = () => {
     message: string;
     timestamp: string;
   } | null>(null);
+
+  // Ready-to-Serve Order Alert Queue (plays The Rock MP3 continuously until cashier acknowledges)
+  const [readyOrderAlerts, setReadyOrderAlerts] = useState<Array<{
+    id: string;
+    label: string;
+    type: string;
+    readyAt: string;
+  }>>([]);
+  const seenReadyOrderIdsRef = useRef<Set<string>>(new Set());
 
   // Fullscreen state
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() => {
@@ -333,15 +349,67 @@ const addSplitPayment = () => {
       handleBuzzerNotice(e?.detail);
     };
 
+    // Prime The Rock Ready MP3 on first cashier tap/click for Android & iOS Safari/Chrome
+    const handleUnlockCounterAudio = () => {
+      unlockAudio();
+      primeAlertTracks([COUNTER_READY_MP3]);
+    };
+    window.addEventListener('pointerdown', handleUnlockCounterAudio, { once: true });
+    window.addEventListener('keydown', handleUnlockCounterAudio, { once: true });
+
+    // Listen for kitchen marking orders as READY -> play The Rock MP3 until cashier acknowledges
+    const readyOrdersChannel = supabase.channel(`counter_ready_orders_${Date.now()}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders' }, (payload: any) => {
+        const newRow = payload.new as any;
+        const oldRow = payload.old as any;
+        if (!newRow || newRow.status !== 'ready') return;
+        if (oldRow?.status === 'ready') return;
+        if (seenReadyOrderIdsRef.current.has(newRow.id)) return;
+
+        seenReadyOrderIdsRef.current.add(newRow.id);
+        const customerLabel = String(newRow.customer_name || '').trim() || `Order #${String(newRow.id).slice(0, 8)}`;
+        const orderTypeLabel = newRow.type === 'takeaway' ? 'BUNGKUS' : newRow.type === 'delivery' ? 'DELIVERY' : 'MAKAN SINI';
+
+        setReadyOrderAlerts((prev) => {
+          if (prev.some((a) => a.id === newRow.id)) return prev;
+          return [
+            {
+              id: newRow.id,
+              label: customerLabel,
+              type: orderTypeLabel,
+              readyAt: newRow.ready_at || new Date().toISOString(),
+            },
+            ...prev,
+          ];
+        });
+
+        startLoopingAlertTrack('counter_ready', COUNTER_READY_MP3);
+        toast.success(`🍽️ Pesanan SIAP: ${customerLabel} (${orderTypeLabel})`, { duration: 8000 });
+      })
+      .subscribe();
+
     window.addEventListener('warung_call_waiter_alert', handleLocalBuzzer);
 
     return () => {
       supabase.removeChannel(cashChannel);
       supabase.removeChannel(storeChannel);
       supabase.removeChannel(buzzerChannel);
+      supabase.removeChannel(readyOrdersChannel);
       window.removeEventListener('warung_call_waiter_alert', handleLocalBuzzer);
+      window.removeEventListener('pointerdown', handleUnlockCounterAudio);
+      window.removeEventListener('keydown', handleUnlockCounterAudio);
+      stopLoopingAlertTrack('counter_ready');
     };
   }, [fetchCashStatus, fetchStoreSettings]);
+
+  // Keep The Rock MP3 playing while any ready order alert is unacknowledged; stop immediately once cleared
+  useEffect(() => {
+    if (readyOrderAlerts.length > 0) {
+      startLoopingAlertTrack('counter_ready', COUNTER_READY_MP3);
+    } else {
+      stopLoopingAlertTrack('counter_ready');
+    }
+  }, [readyOrderAlerts]);
 
   const fetchInitialData = async () => {
     setIsLoading(true);
@@ -1786,6 +1854,78 @@ const addSplitPayment = () => {
         onClose={() => setIsStockModalOpen(false)}
         onItemUpdated={fetchMenuItems}
       />
+
+      {/* PROMINENT READY-TO-SERVE ORDER ALERT MODAL (THE ROCK MP3) */}
+      <Dialog
+        open={readyOrderAlerts.length > 0}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReadyOrderAlerts([]);
+            stopLoopingAlertTrack('counter_ready');
+          }
+        }}
+      >
+        <DialogContent className="bg-white border-4 border-emerald-500 max-w-lg rounded-3xl p-6 sm:p-8 text-center shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-200">
+          <div className="flex flex-col items-center space-y-4">
+            <div className="relative">
+              <div className="w-24 h-24 rounded-3xl bg-emerald-600 text-white flex items-center justify-center shadow-xl shadow-emerald-600/40 animate-bounce text-5xl">
+                🍽️
+              </div>
+              <span className="absolute -top-2 -right-2 flex h-7 w-7">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-7 w-7 bg-orange-500 text-white text-xs font-black items-center justify-center">
+                  {readyOrderAlerts.length}
+                </span>
+              </span>
+            </div>
+
+            <div className="space-y-2 w-full">
+              <span className="inline-block px-3.5 py-1 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 text-xs font-black uppercase tracking-wider font-mono">
+                🔥 PESANAN SIAP UNTUK DIHANTAR!
+              </span>
+
+              <div className="space-y-2 max-h-52 overflow-y-auto pt-1">
+                {readyOrderAlerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-black text-lg text-slate-900 truncate">👤 {alert.label}</p>
+                      <p className="text-xs text-emerald-700 font-mono font-bold">
+                        {alert.type} · #{alert.id.slice(0, 8)}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        setReadyOrderAlerts((prev) => prev.filter((a) => a.id !== alert.id));
+                      }}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl text-xs shrink-0"
+                    >
+                      ✓ Selesai
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="w-full pt-1">
+              <Button
+                type="button"
+                onClick={() => {
+                  setReadyOrderAlerts([]);
+                  stopLoopingAlertTrack('counter_ready');
+                }}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white font-black py-4 rounded-2xl text-base shadow-lg shadow-emerald-600/30 transition-all cursor-pointer"
+              >
+                ✓ SAHKAN &amp; HANTAR (HENTIKAN ALERT)
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* PROMINENT HIGH-IMPACT TABLE WAITER CALL ALERT MODAL */}
       <Dialog 

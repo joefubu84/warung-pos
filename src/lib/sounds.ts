@@ -1,3 +1,77 @@
+// Official custom alert MP3 tracks (served from public/sounds/)
+export const KITCHEN_ORDER_MP3 = '/sounds/stone-cold-kitchen.mp3';
+export const COUNTER_READY_MP3 = '/sounds/the-rock-ready.mp3';
+
+// Singleton looping HTMLAudioElement registry so long MP3 alerts never overlap
+const loopingTracks = new Map<string, HTMLAudioElement>();
+
+export const primeAlertTracks = (urls: string[]): void => {
+  if (typeof window === 'undefined') return;
+  urls.forEach((url) => {
+    try {
+      const existing = Array.from(loopingTracks.values()).find((a) => a.src.endsWith(url));
+      if (existing) return;
+      const audio = new Audio(url);
+      audio.preload = 'auto';
+      audio.volume = 0;
+      const p = audio.play();
+      if (p) {
+        p.then(() => {
+          audio.pause();
+          audio.currentTime = 0;
+          audio.volume = 1.0;
+        }).catch(() => {
+          audio.volume = 1.0;
+        });
+      }
+    } catch {
+      // Ignore preload errors
+    }
+  });
+};
+
+export const startLoopingAlertTrack = async (key: string, url: string): Promise<boolean> => {
+  if (typeof window === 'undefined') return false;
+  try {
+    let audio = loopingTracks.get(key);
+    if (!audio || !audio.src.endsWith(url)) {
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
+      audio = new Audio(url);
+      audio.loop = true;
+      audio.preload = 'auto';
+      loopingTracks.set(key, audio);
+    }
+
+    audio.loop = true;
+    audio.volume = 1.0;
+
+    // Already playing — do not restart or overlap
+    if (!audio.paused && !audio.ended) {
+      return true;
+    }
+
+    await audio.play();
+    return true;
+  } catch (err) {
+    console.warn(`Looping alert track "${key}" play warning:`, err);
+    return false;
+  }
+};
+
+export const stopLoopingAlertTrack = (key: string): void => {
+  const audio = loopingTracks.get(key);
+  if (!audio) return;
+  try {
+    audio.pause();
+    audio.currentTime = 0;
+  } catch {
+    // Ignore stop errors
+  }
+};
+
 // Singleton Web Audio Context to avoid browser 6-context limits and handle autoplay policies
 let sharedAudioContext: AudioContext | null = null;
 

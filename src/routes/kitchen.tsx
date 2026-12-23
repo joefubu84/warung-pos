@@ -2,7 +2,14 @@ import React, { useState, useEffect, useRef, useCallback, memo } from 'react';
 import { createFileRoute } from '@tanstack/react-router';
 import { supabase } from '@/integrations/supabase/client';
 import { requireChefAuth } from '@/lib/auth-guard';
-import { playKitchenSound, unlockAudio } from '@/lib/sounds';
+import {
+  playKitchenSound,
+  unlockAudio,
+  KITCHEN_ORDER_MP3,
+  primeAlertTracks,
+  startLoopingAlertTrack,
+  stopLoopingAlertTrack,
+} from '@/lib/sounds';
 import { resolveDishComponents, detectModifierBadges } from '@/lib/kitchen-checklist-config';
 import { getFriendlyErrorMessage } from '@/lib/error-utils';
 import { toast } from 'sonner';
@@ -641,10 +648,11 @@ function KitchenPage() {
   const ordersRef = useRef<Order[]>([]);
   const isInitialLoad = useRef(true);
 
-  // Auto-unlock Web Audio API on first user gesture anywhere on screen
+  // Auto-unlock Web Audio API & prime Stone Cold MP3 on first user gesture anywhere on screen
   useEffect(() => {
     const handleGesture = async () => {
       const unlocked = await unlockAudio();
+      primeAlertTracks([KITCHEN_ORDER_MP3]);
       if (unlocked) {
         setIsAudioUnlocked(true);
       }
@@ -807,18 +815,27 @@ function KitchenPage() {
     }
   }, []);
 
-  // Keep ringing kitchen alert continuously while any order is unacknowledged
+  // Keep playing Stone Cold MP3 continuously while any order is unacknowledged; stop immediately once chef acknowledges all
   useEffect(() => {
     const hasUnacknowledged = Object.keys(highlightedOrders).length > 0;
-    if (!hasUnacknowledged || !isAudioUnlocked) return;
+    if (!hasUnacknowledged) {
+      stopLoopingAlertTrack('kitchen');
+      return;
+    }
 
-    const timer = window.setInterval(() => {
-      const s = settingsRef.current;
-      playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
-    }, 3500);
-
-    return () => window.clearInterval(timer);
+    startLoopingAlertTrack('kitchen', KITCHEN_ORDER_MP3).then((started) => {
+      if (!started && isAudioUnlocked) {
+        const s = settingsRef.current;
+        playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
+      }
+    });
   }, [highlightedOrders, isAudioUnlocked]);
+
+  useEffect(() => {
+    return () => {
+      stopLoopingAlertTrack('kitchen');
+    };
+  }, []);
 
   const fetchActiveOrders = useCallback(async (isSilent = false) => {
     if (!isSilent) setIsLoading(true);
@@ -946,13 +963,13 @@ function KitchenPage() {
           setHighlightedOrders(prev => ({ ...prev, ...newHighlights }));
           setHighlightedItems(prev => ({ ...prev, ...newItemHighlights }));
           
-          // ALARM / LOCENG ORDER MASUK DARI CUSTOMER
-          const settings = settingsRef.current;
-          if (settings && settings.sound_choice) {
-            playKitchenSound(settings.sound_choice, settings.sound_file_url);
-          } else {
-            playKitchenSound('kitchen_bell');
-          }
+          // ALARM / LAGU STONE COLD ORDER MASUK KE DAPUR
+          startLoopingAlertTrack('kitchen', KITCHEN_ORDER_MP3).then((started) => {
+            if (!started) {
+              const settings = settingsRef.current;
+              playKitchenSound(settings?.sound_choice || 'kitchen_bell', settings?.sound_file_url);
+            }
+          });
         }
         
         const hasContentChanged = JSON.stringify(newOrdersData) !== JSON.stringify(ordersRef.current);
@@ -1230,9 +1247,10 @@ function KitchenPage() {
             <button
               onClick={async () => {
                 const unlocked = await unlockAudio();
+                primeAlertTracks([KITCHEN_ORDER_MP3]);
                 setIsAudioUnlocked(unlocked);
-                const s = settingsRef.current;
-                playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
+                startLoopingAlertTrack('kitchen_preview', KITCHEN_ORDER_MP3);
+                window.setTimeout(() => stopLoopingAlertTrack('kitchen_preview'), 4500);
               }}
               className="px-4 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold rounded-xl text-xs flex items-center gap-2 shadow-md animate-pulse cursor-pointer active:scale-95 transition-all"
               title="Klik sekali untuk menghidupkan audio penggera dapur di pelayar ini"
@@ -1243,14 +1261,14 @@ function KitchenPage() {
           ) : (
             <button
               onClick={() => {
-                const s = settingsRef.current;
-                playKitchenSound(s?.sound_choice || 'kitchen_bell', s?.sound_file_url);
+                startLoopingAlertTrack('kitchen_preview', KITCHEN_ORDER_MP3);
+                window.setTimeout(() => stopLoopingAlertTrack('kitchen_preview'), 4500);
               }}
               className="px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl text-xs font-bold transition-all flex items-center gap-2 shadow-xs cursor-pointer active:scale-95"
-              title="Bunyi Dapur Aktif! Klik untuk uji loceng dapur."
+              title="Bunyi Dapur Aktif! Klik untuk uji bunyi Stone Cold."
             >
               <span>🔔</span>
-              <span>Bunyi Aktif (Uji Loceng)</span>
+              <span>Bunyi Aktif (Uji Alert)</span>
             </button>
           )}
 
