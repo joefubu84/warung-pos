@@ -16,7 +16,9 @@ import {
   Bike,
   QrCode,
   ShoppingBag,
-  Image as ImageIcon
+  Image as ImageIcon,
+  Search,
+  Store
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -43,6 +45,9 @@ const item: any = {
 
 function LandingPage() {
   const [featuredItems, setFeaturedItems] = useState<any[]>([]);
+  const [allMenuItems, setAllMenuItems] = useState<any[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
+  const [menuSearch, setMenuSearch] = useState<string>("");
   const [badgesMap, setBadgesMap] = useState<Record<string, any>>({});
   const [homepageSettings, setHomepageSettings] = useState<any>(null);
   const [storeInfo, setStoreInfo] = useState<any>(null);
@@ -129,16 +134,20 @@ function LandingPage() {
         }
       } catch (e) {}
 
-      // Fetch all image_urls for the dropdown selections
+      // Fetch all menu items for live read-only catalog + image_urls map
       const { data: allMenuData } = await supabase
         .from("menu_items")
-        .select("id, image_url")
-        .not("image_url", "is", null);
+        .select("*")
+        .order("category", { ascending: true })
+        .order("name", { ascending: true });
       
       if (allMenuData) {
+        setAllMenuItems(allMenuData);
         const imageMap: Record<string, string> = {};
-        allMenuData.forEach(item => {
-          imageMap[item.id] = item.image_url;
+        allMenuData.forEach(menuItem => {
+          if (menuItem.image_url) {
+            imageMap[menuItem.id] = menuItem.image_url;
+          }
         });
         setAllMenuImages(imageMap);
       }
@@ -146,7 +155,7 @@ function LandingPage() {
 
     fetchFeatured();
 
-    // Realtime subscription for instant homepage updates
+    // Realtime subscription for instant homepage & live menu availability updates
     const channel = supabase
       .channel('homepage_landing_page_changes')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'landing_page_config' }, payload => {
@@ -156,12 +165,41 @@ function LandingPage() {
           setHomepageSettings(fromConfig);
         }
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'menu_items' }, () => {
+        fetchFeatured();
+      })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  const isDeliveryActive = homepageSettings?.hero_section?.is_delivery_enabled === true;
+
+  const menuCategories = [
+    "Semua",
+    ...Array.from(
+      new Set(
+        allMenuItems
+          .map((m) => (m.category ? String(m.category).trim() : ""))
+          .filter(Boolean)
+      )
+    ),
+  ];
+
+  const filteredMenuItems = allMenuItems.filter((m) => {
+    const matchesCat =
+      selectedCategory === "Semua" ||
+      String(m.category || "").trim() === selectedCategory;
+    const q = menuSearch.trim().toLowerCase();
+    const matchesSearch =
+      !q ||
+      String(m.name || "").toLowerCase().includes(q) ||
+      String(m.description || "").toLowerCase().includes(q) ||
+      String(m.category || "").toLowerCase().includes(q);
+    return matchesCat && matchesSearch;
+  });
 
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-900 selection:bg-orange-500/20 selection:text-orange-950 overflow-x-hidden font-sans">
@@ -221,7 +259,11 @@ function LandingPage() {
             <motion.div variants={item} className="flex flex-wrap items-center justify-center lg:justify-start gap-2">
               <div className="inline-flex items-center gap-1.5 py-1 px-3.5 rounded-full bg-orange-100 border border-orange-200 text-xs font-bold text-orange-700">
                 <Flame className="w-3.5 h-3.5" />
-                <span>{homepageSettings?.hero_section?.badge_text || 'Open for Delivery'}</span>
+                <span>
+                  {isDeliveryActive
+                    ? (homepageSettings?.hero_section?.badge_text || 'Buka Untuk Delivery & Kaunter')
+                    : 'Buka Hari Ini · Pesan di Kaunter'}
+                </span>
               </div>
             </motion.div>
 
@@ -247,42 +289,78 @@ function LandingPage() {
               <a href="#menu" className="w-full sm:w-auto">
                 <Button size="lg" className="h-13 px-7 rounded-full text-base font-semibold bg-orange-500 hover:bg-orange-600 text-white shadow-sm transition-all w-full flex items-center justify-center gap-2">
                   <UtensilsCrossed className="w-5 h-5" />
-                  <span>Pilihan Menu Warung</span>
+                  <span>Lihat Menu Penuh</span>
                   <ArrowRight className="w-4 h-4 ml-1" />
                 </Button>
               </a>
-              <Link to="/delivery" className="w-full sm:w-auto">
-                <Button size="lg" variant="outline" className="h-13 px-7 rounded-full text-base font-semibold bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-sm transition-all w-full flex items-center justify-center gap-2">
-                  <Bike className="w-4 h-4 mr-2 text-slate-500" />
-                  <span>
-                    {homepageSettings?.hero_section?.is_delivery_enabled === false
-                      ? `Delivery (${homepageSettings?.hero_section?.delivery_status_note || 'Ditutup Sementara'})`
-                      : 'Pesan Delivery 🛵'}
-                  </span>
-                </Button>
-              </Link>
+              {isDeliveryActive ? (
+                <Link to="/delivery" className="w-full sm:w-auto">
+                  <Button size="lg" variant="outline" className="h-13 px-7 rounded-full text-base font-semibold bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-sm transition-all w-full flex items-center justify-center gap-2">
+                    <Bike className="w-4 h-4 mr-2 text-slate-500" />
+                    <span>Pesan Delivery 🛵</span>
+                  </Button>
+                </Link>
+              ) : (
+                <a href="#location" className="w-full sm:w-auto">
+                  <Button size="lg" variant="outline" className="h-13 px-7 rounded-full text-base font-semibold bg-white border border-slate-200 text-slate-800 hover:bg-slate-50 shadow-sm transition-all w-full flex items-center justify-center gap-2">
+                    <MapPin className="w-4 h-4 text-orange-500" />
+                    <span>Lokasi & Waktu Operasi</span>
+                  </Button>
+                </a>
+              )}
             </motion.div>
 
-            {/* 3 Core Services Icons */}
-            <motion.div variants={item} className="grid grid-cols-3 gap-2 pt-4 border-t border-slate-200 max-w-md mx-auto lg:mx-0 text-left">
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs">
-                <div className="text-orange-600 font-bold text-xs flex items-center gap-1 mb-0.5">
-                  <Bike className="w-3.5 h-3.5" /> Delivery
+            {/* 3 Core Services Cards */}
+            <motion.div variants={item} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-4 border-t border-slate-200 max-w-xl mx-auto lg:mx-0 text-left">
+              <div className="p-3 rounded-xl bg-white border border-emerald-200 shadow-xs">
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className="text-emerald-700 font-bold text-xs flex items-center gap-1">
+                    <Store className="w-3.5 h-3.5" /> Makan Sini
+                  </span>
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                    Aktif
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-500 leading-tight">Hantar ke pintu rumah</div>
+                <div className="text-[11px] text-slate-600 leading-tight">Pesan terus di kaunter gerai</div>
               </div>
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs">
-                <div className="text-emerald-600 font-bold text-xs flex items-center gap-1 mb-0.5">
-                  <QrCode className="w-3.5 h-3.5" /> QR Meja
+
+              <div className="p-3 rounded-xl bg-white border border-sky-200 shadow-xs">
+                <div className="flex items-center justify-between gap-1 mb-1">
+                  <span className="text-sky-700 font-bold text-xs flex items-center gap-1">
+                    <ShoppingBag className="w-3.5 h-3.5" /> Bungkus
+                  </span>
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700">
+                    Aktif
+                  </span>
                 </div>
-                <div className="text-[11px] text-slate-500 leading-tight">Dine-in imbas pantas</div>
+                <div className="text-[11px] text-slate-600 leading-tight">Pesan &amp; ambil di kaunter</div>
               </div>
-              <div className="p-2.5 rounded-xl bg-white border border-slate-200 shadow-xs">
-                <div className="text-sky-600 font-bold text-xs flex items-center gap-1 mb-0.5">
-                  <ShoppingBag className="w-3.5 h-3.5" /> Takeaway
+
+              {isDeliveryActive ? (
+                <Link to="/delivery" className="p-3 rounded-xl bg-white border border-orange-200 shadow-xs hover:border-orange-400 transition-colors">
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-orange-600 font-bold text-xs flex items-center gap-1">
+                      <Bike className="w-3.5 h-3.5" /> Delivery
+                    </span>
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
+                      Aktif
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-600 leading-tight">Hantar terus ke pintu rumah</div>
+                </Link>
+              ) : (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/90 opacity-85">
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <span className="text-slate-600 font-bold text-xs flex items-center gap-1">
+                      <Bike className="w-3.5 h-3.5" /> Delivery &amp; QR
+                    </span>
+                    <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 whitespace-nowrap">
+                      Akan Datang
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-slate-500 leading-tight">Belum dibuka · Pesan di kaunter</div>
                 </div>
-                <div className="text-[11px] text-slate-500 leading-tight">Bungkus & bawa pulang</div>
-              </div>
+              )}
             </motion.div>
           </motion.div>
 
@@ -408,48 +486,120 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Menu Teaser */}
+      {/* Menu Catalog (Live Read-Only View for Counter Ordering) */}
       <section id="menu" className="py-24 px-6 bg-white">
-        <div className="max-w-7xl mx-auto space-y-12">
+        <div className="max-w-7xl mx-auto space-y-8">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-orange-600 font-mono">Pilihan Utama Warung</span>
-              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 font-heading">Hidangan Paling Digemari</h2>
-              <p className="text-sm md:text-base text-slate-600 font-medium">Pilihan ramai pelanggan tetap Warung J&J Penampang.</p>
+              <span className="text-xs font-bold uppercase tracking-wider text-orange-600 font-mono">Senarai Menu Live</span>
+              <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-slate-900 font-heading">Menu Warung J&amp;J</h2>
+              <p className="text-sm md:text-base text-slate-600 font-medium">
+                Semak pilihan hidangan, harga dan ketersediaan stok terkini sebelum membuat pesanan.
+              </p>
             </div>
-            <Link to="/delivery">
-              <Button variant="outline" className="rounded-full px-5 h-10 text-xs font-semibold border border-slate-200 text-slate-800 hover:bg-slate-50 bg-white hidden md:flex items-center gap-1.5 shadow-sm">
-                <span>Buka Menu Penuh</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
+            {isDeliveryActive && (
+              <Link to="/delivery">
+                <Button variant="outline" className="rounded-full px-5 h-10 text-xs font-semibold border border-slate-200 text-slate-800 hover:bg-slate-50 bg-white hidden md:flex items-center gap-1.5 shadow-sm">
+                  <span>Pesan Delivery 🛵</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </Link>
+            )}
           </div>
 
+          {/* Counter-Only Ordering Notice Banner */}
+          {!isDeliveryActive && (
+            <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-300 flex items-center justify-center shrink-0">
+                  <Store className="w-5 h-5 text-amber-700" />
+                </div>
+                <div>
+                  <p className="font-bold text-sm text-amber-950">
+                    📋 Paparan Menu Sahaja — Pesanan Dibuat di Kaunter
+                  </p>
+                  <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                    Buat sementara waktu, perkhidmatan <strong>Delivery</strong> dan <strong>QR Meja</strong> belum dibuka. Semua pesanan <strong>Makan Di Sini</strong> dan <strong>Bungkus (Takeaway)</strong> boleh dibuat terus di <strong>Kaunter Warung J&amp;J</strong>.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="#location"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold whitespace-nowrap transition-colors shrink-0"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Lihat Lokasi</span>
+              </a>
+            </div>
+          )}
+
+          {/* Search & Category Filter Bar */}
+          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
+            <div className="relative w-full md:w-80">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={menuSearch}
+                onChange={(e) => setMenuSearch(e.target.value)}
+                placeholder="Cari menu (cth: Ayam Gepuk, Sup)..."
+                className="w-full pl-10 pr-4 py-2.5 rounded-full border border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-400 focus:bg-white transition-all"
+              />
+            </div>
+
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {menuCategories.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${
+                    selectedCategory === cat
+                      ? 'bg-orange-500 text-white border-orange-500 shadow-xs'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Menu Grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {featuredItems.map((item) => {
+            {(filteredMenuItems.length > 0 ? filteredMenuItems : featuredItems).map((item) => {
               const badge = badgesMap[item.id] || {};
               const tag = badge.customTag || (badge.isPopular ? "Paling Laris" : (badge.isHalal ? "Halal" : item.category));
+              const isSoldOut = item.is_available === false || (item.stock_count !== null && item.stock_count !== undefined && Number(item.stock_count) <= 0);
               
               return (
                 <div
                   key={item.id}
-                  className="group bg-white rounded-3xl overflow-hidden border border-slate-200 hover:border-orange-500/50 transition-all flex flex-col shadow-sm"
+                  className={`group bg-white rounded-3xl overflow-hidden border transition-all flex flex-col shadow-sm ${
+                    isSoldOut ? 'border-slate-200 opacity-70' : 'border-slate-200 hover:border-orange-500/50'
+                  }`}
                 >
                   <div className="aspect-[4/3] w-full bg-slate-100 overflow-hidden relative">
                     {item.image_url ? (
                       <img 
                         src={item.image_url} 
                         alt={item.name} 
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" 
+                        className={`w-full h-full object-cover transition-transform duration-500 ${isSoldOut ? 'grayscale' : 'group-hover:scale-105'}`} 
                       />
                     ) : (
                       <div className="w-full h-full flex items-center justify-center">
                         <ImageIcon className="w-10 h-10 text-slate-400" />
                       </div>
                     )}
-                    <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-200 shadow-xs">
-                      <span className="text-[11px] font-bold text-orange-600 uppercase tracking-wider">{tag}</span>
-                    </div>
+                    {tag && (
+                      <div className="absolute top-3 left-3 bg-white/90 backdrop-blur-md px-3 py-1 rounded-full border border-slate-200 shadow-xs">
+                        <span className="text-[11px] font-bold text-orange-600 uppercase tracking-wider">{tag}</span>
+                      </div>
+                    )}
+                    {isSoldOut && (
+                      <div className="absolute top-3 right-3 bg-rose-600 text-white px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider shadow-xs">
+                        Habis
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-5 flex flex-col flex-1 justify-between gap-3">
@@ -462,14 +612,24 @@ function LandingPage() {
                     
                     <div className="flex items-center justify-between pt-2 border-t border-slate-100">
                       <div className="font-black text-lg text-orange-600 font-heading">
-                        RM {item.price.toFixed(2)}
+                        RM {Number(item.price || 0).toFixed(2)}
                       </div>
-                      <Link to="/delivery">
-                        <Button size="sm" className="rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold h-8 px-3 flex items-center gap-1 shadow-sm font-heading">
-                          <span>Pesan</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </Button>
-                      </Link>
+                      {isDeliveryActive && !isSoldOut ? (
+                        <Link to="/delivery">
+                          <Button size="sm" className="rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold h-8 px-3 flex items-center gap-1 shadow-sm font-heading">
+                            <span>Pesan</span>
+                            <ArrowRight className="w-3 h-3" />
+                          </Button>
+                        </Link>
+                      ) : (
+                        <span className={`text-[11px] font-bold px-2.5 py-1 rounded-full border ${
+                          isSoldOut
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}>
+                          {isSoldOut ? 'Habis Hari Ini' : '✓ Ada di Kaunter'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -477,13 +637,21 @@ function LandingPage() {
             })}
           </div>
 
-          <div className="flex justify-center md:hidden pt-4">
-            <Link to="/delivery" className="w-full">
-              <Button size="lg" variant="outline" className="rounded-full px-6 h-12 font-semibold border-slate-200 text-slate-800 w-full bg-white hover:bg-slate-50 shadow-sm font-heading">
-                Lihat Seluruh Menu & Pesan Delivery 🛵
-              </Button>
-            </Link>
-          </div>
+          {filteredMenuItems.length === 0 && menuSearch.trim() !== '' && (
+            <div className="text-center py-8 text-sm text-slate-500">
+              Tiada hidangan ditemui untuk carian "{menuSearch}".
+            </div>
+          )}
+
+          {isDeliveryActive && (
+            <div className="flex justify-center md:hidden pt-4">
+              <Link to="/delivery" className="w-full">
+                <Button size="lg" variant="outline" className="rounded-full px-6 h-12 font-semibold border-slate-200 text-slate-800 w-full bg-white hover:bg-slate-50 shadow-sm font-heading">
+                  Lihat Seluruh Menu &amp; Pesan Delivery 🛵
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       </section>
 
