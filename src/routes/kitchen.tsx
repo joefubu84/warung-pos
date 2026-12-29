@@ -680,7 +680,7 @@ function KitchenPage() {
   const fetchPrinterSettings = useCallback(async () => {
     const DEFAULT_STORE_ID = '1094d737-8104-4a55-b678-0fe9097beba0';
     const activeStoreId = storeId || DEFAULT_STORE_ID;
-    const [{ data }, { data: storeData }] = await Promise.all([
+    const [{ data }, { data: storeData }, { data: lpcData }] = await Promise.all([
       supabase
         .from('printer_settings')
         .select('*')
@@ -691,6 +691,11 @@ function KitchenPage() {
         .select('settings')
         .eq('id', activeStoreId)
         .maybeSingle(),
+      supabase
+        .from('landing_page_config')
+        .select('config')
+        .limit(1)
+        .maybeSingle(),
     ]);
 
     let localSettings: any = null;
@@ -700,16 +705,19 @@ function KitchenPage() {
     } catch {}
 
     const storePrinter = (storeData?.settings as any)?.printer || {};
+    const cloudPrinter = (lpcData?.config as any)?.printer || {};
     const merged = {
       ...(data || {}),
       ...storePrinter,
       ...(localSettings || {}),
-      sound_choice: storePrinter.sound_choice || localSettings?.sound_choice || data?.sound_choice || 'kitchen_bell',
-      sound_file_url: storePrinter.sound_file_url ?? localSettings?.sound_file_url ?? data?.sound_file_url ?? null,
+      ...cloudPrinter,
+      sound_choice: cloudPrinter.sound_choice || storePrinter.sound_choice || localSettings?.sound_choice || data?.sound_choice || 'kitchen_bell',
+      sound_file_url: cloudPrinter.sound_file_url ?? storePrinter.sound_file_url ?? localSettings?.sound_file_url ?? data?.sound_file_url ?? null,
       badge_colors: {
         ...((data?.badge_colors as Record<string, any>) || {}),
         ...((storePrinter?.badge_colors as Record<string, any>) || {}),
         ...((localSettings?.badge_colors as Record<string, any>) || {}),
+        ...((cloudPrinter?.badge_colors as Record<string, any>) || {}),
       },
     };
     setPrinterSettings(merged);
@@ -1076,6 +1084,9 @@ function KitchenPage() {
         fetchPrinterSettings();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, () => {
+        fetchPrinterSettings();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'landing_page_config' }, () => {
         fetchPrinterSettings();
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tables' }, (payload) => {

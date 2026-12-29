@@ -230,6 +230,51 @@ function SettingsPage() {
         }));
       } catch {}
 
+      const printerCloudBlob = {
+        printer_name: values.printer_name,
+        print_on_status: values.print_on_status,
+        auto_print: values.print_on_status.length > 0,
+        sound_choice: values.sound_choice,
+        sound_file_url: values.sound_file_url,
+        cashier_sound_choice: values.cashier_sound_choice,
+        cashier_sound_file_url: values.cashier_sound_file_url,
+        badge_colors: packedBadgeColors,
+        updated_at: new Date().toISOString()
+      };
+
+      // Primary Cross-Device Cloud Sync: landing_page_config.config.printer (Permissive RLS, guaranteed writable across PC/Android/iPad!)
+      try {
+        const { data: existingLpc } = await supabase
+          .from('landing_page_config')
+          .select('id, config')
+          .limit(1)
+          .maybeSingle();
+
+        if (existingLpc?.id) {
+          const prevCfg = (existingLpc.config as Record<string, any>) || {};
+          await supabase
+            .from('landing_page_config')
+            .update({
+              config: {
+                ...prevCfg,
+                printer: printerCloudBlob
+              }
+            })
+            .eq('id', existingLpc.id);
+        } else {
+          await supabase
+            .from('landing_page_config')
+            .insert({
+              store_id: activeStoreId,
+              config: {
+                printer: printerCloudBlob
+              }
+            });
+        }
+      } catch (lpcErr) {
+        console.warn('Could not sync printer to landing_page_config:', lpcErr);
+      }
+
       // Also mirror to stores.settings for multi-client persistence
       try {
         const currentStoreSettings = (store as any)?.settings || {};
@@ -238,16 +283,7 @@ function SettingsPage() {
           .update({
             settings: {
               ...currentStoreSettings,
-              printer: {
-                printer_name: values.printer_name,
-                print_on_status: values.print_on_status,
-                auto_print: values.print_on_status.length > 0,
-                sound_choice: values.sound_choice,
-                sound_file_url: values.sound_file_url,
-                cashier_sound_choice: values.cashier_sound_choice,
-                cashier_sound_file_url: values.cashier_sound_file_url,
-                badge_colors: packedBadgeColors
-              }
+              printer: printerCloudBlob
             }
           })
           .eq('id', activeStoreId);
@@ -391,27 +427,54 @@ function SettingsPage() {
   }, [store]);
 
   useEffect(() => {
-    if (printerSettings || store) {
-      const storePrinter = (store as any)?.settings?.printer || {};
-      const badgeData = (printerSettings?.badge_colors as any) || storePrinter.badge_colors || {};
+    let active = true;
+    const hydratePrinterForm = async () => {
+      let cloudPrinter: any = null;
+      try {
+        const { data: lpcRow } = await supabase
+          .from('landing_page_config')
+          .select('config')
+          .limit(1)
+          .maybeSingle();
+        cloudPrinter = (lpcRow?.config as any)?.printer || null;
+      } catch {}
 
-      setPrinterForm({
-        printer_name: printerSettings?.printer_name || badgeData.__printer_name || storePrinter.printer_name || '',
-        print_on_status: printerSettings?.print_on_status || badgeData.__print_on_status || storePrinter.print_on_status || ['pending', 'preparing'],
-        sound_choice: storePrinter.sound_choice || printerSettings?.sound_choice || 'kitchen_bell',
-        sound_file_url: storePrinter.sound_file_url ?? printerSettings?.sound_file_url ?? null,
-        cashier_sound_choice: storePrinter.cashier_sound_choice || badgeData.__cashier_sound_choice || 'custom',
-        cashier_sound_file_url: storePrinter.cashier_sound_file_url ?? badgeData.__cashier_sound_file_url ?? '/sounds/the-rock-ready.mp3',
-        badge_colors: {
-          dineIn: badgeData.dineIn || '#3B82F6',
-          takeaway: badgeData.takeaway || '#F97316',
-          delivery: badgeData.delivery || '#0EA5E9',
-          specialRequests: badgeData.specialRequests || '#EC4899',
-          dineInCardBg: badgeData.dineInCardBg || '#F0F9FF',
-          takeawayCardBg: badgeData.takeawayCardBg || '#FFFBEB'
-        }
-      });
-    }
+      if (!active) return;
+
+      const storePrinter = (store as any)?.settings?.printer || {};
+      const mergedSource = {
+        ...(printerSettings || {}),
+        ...storePrinter,
+        ...(cloudPrinter || {}),
+      };
+      const badgeData =
+        (cloudPrinter?.badge_colors as any) ||
+        (storePrinter?.badge_colors as any) ||
+        (printerSettings?.badge_colors as any) ||
+        {};
+
+      if (cloudPrinter || printerSettings || store) {
+        setPrinterForm({
+          printer_name: mergedSource.printer_name || badgeData.__printer_name || '',
+          print_on_status: mergedSource.print_on_status || badgeData.__print_on_status || ['pending', 'preparing'],
+          sound_choice: mergedSource.sound_choice || 'kitchen_bell',
+          sound_file_url: mergedSource.sound_file_url ?? null,
+          cashier_sound_choice: mergedSource.cashier_sound_choice || badgeData.__cashier_sound_choice || 'custom',
+          cashier_sound_file_url: mergedSource.cashier_sound_file_url ?? badgeData.__cashier_sound_file_url ?? '/sounds/the-rock-ready.mp3',
+          badge_colors: {
+            dineIn: badgeData.dineIn || '#3B82F6',
+            takeaway: badgeData.takeaway || '#F97316',
+            delivery: badgeData.delivery || '#0EA5E9',
+            specialRequests: badgeData.specialRequests || '#EC4899',
+            dineInCardBg: badgeData.dineInCardBg || '#F0F9FF',
+            takeawayCardBg: badgeData.takeawayCardBg || '#FFFBEB'
+          }
+        });
+      }
+    };
+
+    hydratePrinterForm();
+    return () => { active = false; };
   }, [printerSettings, store]);
 
   const [isConnectingBt, setIsConnectingBt] = useState(false);

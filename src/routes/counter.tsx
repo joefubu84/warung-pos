@@ -233,40 +233,52 @@ const addSplitPayment = () => {
 
   const fetchStoreSettings = useCallback(async () => {
     try {
-      const { data } = await supabase
-        .from('stores')
-        .select('id, settings')
-        .eq('id', storeId)
-        .maybeSingle();
+      const [{ data }, { data: lpcData }] = await Promise.all([
+        supabase
+          .from('stores')
+          .select('id, settings')
+          .eq('id', storeId)
+          .maybeSingle(),
+        supabase
+          .from('landing_page_config')
+          .select('config')
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
+      const settings = (data?.settings as any) || {};
       if (data) {
-        const settings = (data.settings as any) || {};
         setIsOnlineOrderingEnabled(settings.online_ordering_enabled !== false);
-
-        let localPrinter: any = null;
-        try {
-          const raw = localStorage.getItem('warung_printer_settings');
-          if (raw) localPrinter = JSON.parse(raw);
-        } catch {}
-
-        const storePrinter = settings.printer || {};
-        const choice =
-          storePrinter.cashier_sound_choice ||
-          storePrinter.badge_colors?.__cashier_sound_choice ||
-          localPrinter?.cashier_sound_choice ||
-          localPrinter?.badge_colors?.__cashier_sound_choice ||
-          'custom';
-        const url =
-          storePrinter.cashier_sound_file_url ||
-          storePrinter.badge_colors?.__cashier_sound_file_url ||
-          localPrinter?.cashier_sound_file_url ||
-          localPrinter?.badge_colors?.__cashier_sound_file_url ||
-          COUNTER_READY_MP3;
-
-        const nextCfg = { choice, url };
-        cashierAudioConfigRef.current = nextCfg;
-        setCashierAudioConfig(nextCfg);
       }
+
+      let localPrinter: any = null;
+      try {
+        const raw = localStorage.getItem('warung_printer_settings');
+        if (raw) localPrinter = JSON.parse(raw);
+      } catch {}
+
+      const cloudPrinter = (lpcData?.config as any)?.printer || {};
+      const storePrinter = settings.printer || {};
+      const choice =
+        cloudPrinter.cashier_sound_choice ||
+        cloudPrinter.badge_colors?.__cashier_sound_choice ||
+        storePrinter.cashier_sound_choice ||
+        storePrinter.badge_colors?.__cashier_sound_choice ||
+        localPrinter?.cashier_sound_choice ||
+        localPrinter?.badge_colors?.__cashier_sound_choice ||
+        'custom';
+      const url =
+        cloudPrinter.cashier_sound_file_url ??
+        cloudPrinter.badge_colors?.__cashier_sound_file_url ??
+        storePrinter.cashier_sound_file_url ??
+        storePrinter.badge_colors?.__cashier_sound_file_url ??
+        localPrinter?.cashier_sound_file_url ??
+        localPrinter?.badge_colors?.__cashier_sound_file_url ??
+        COUNTER_READY_MP3;
+
+      const nextCfg = { choice, url };
+      cashierAudioConfigRef.current = nextCfg;
+      setCashierAudioConfig(nextCfg);
     } catch (e) {
       console.warn('Failed to fetch store settings:', e);
     }
@@ -323,6 +335,9 @@ const addSplitPayment = () => {
 
     const storeChannel = supabase.channel(`counter_store_settings_${Date.now()}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'stores' }, () => {
+        fetchStoreSettings();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'landing_page_config' }, () => {
         fetchStoreSettings();
       })
       .subscribe();
