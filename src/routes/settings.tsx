@@ -398,10 +398,10 @@ function SettingsPage() {
       setPrinterForm({
         printer_name: printerSettings?.printer_name || badgeData.__printer_name || storePrinter.printer_name || '',
         print_on_status: printerSettings?.print_on_status || badgeData.__print_on_status || storePrinter.print_on_status || ['pending', 'preparing'],
-        sound_choice: printerSettings?.sound_choice || storePrinter.sound_choice || 'kitchen_bell',
-        sound_file_url: printerSettings?.sound_file_url || storePrinter.sound_file_url || null,
-        cashier_sound_choice: badgeData.__cashier_sound_choice || storePrinter.cashier_sound_choice || 'custom',
-        cashier_sound_file_url: badgeData.__cashier_sound_file_url || storePrinter.cashier_sound_file_url || '/sounds/the-rock-ready.mp3',
+        sound_choice: storePrinter.sound_choice || printerSettings?.sound_choice || 'kitchen_bell',
+        sound_file_url: storePrinter.sound_file_url ?? printerSettings?.sound_file_url ?? null,
+        cashier_sound_choice: storePrinter.cashier_sound_choice || badgeData.__cashier_sound_choice || 'custom',
+        cashier_sound_file_url: storePrinter.cashier_sound_file_url ?? badgeData.__cashier_sound_file_url ?? '/sounds/the-rock-ready.mp3',
         badge_colors: {
           dineIn: badgeData.dineIn || '#3B82F6',
           takeaway: badgeData.takeaway || '#F97316',

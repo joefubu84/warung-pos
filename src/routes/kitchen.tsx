@@ -702,7 +702,10 @@ function KitchenPage() {
     const storePrinter = (storeData?.settings as any)?.printer || {};
     const merged = {
       ...(data || {}),
-      ...localSettings,
+      ...storePrinter,
+      ...(localSettings || {}),
+      sound_choice: storePrinter.sound_choice || localSettings?.sound_choice || data?.sound_choice || 'kitchen_bell',
+      sound_file_url: storePrinter.sound_file_url ?? localSettings?.sound_file_url ?? data?.sound_file_url ?? null,
       badge_colors: {
         ...((data?.badge_colors as Record<string, any>) || {}),
         ...((storePrinter?.badge_colors as Record<string, any>) || {}),
